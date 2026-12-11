@@ -7,3 +7,5 @@ Laravel for Go (`go.laravel.com`, beta) backend + Inertia/Vue 3/TypeScript/Tailw
 - Tests: `go test ./...` · vet: `go vet ./...` · format: `gofmt -w .`
 - Frontend: `npm run build` · `npm run types:check`
 - Inertia pages live in `resources/js/pages/` and are rendered with `inertia.Render("Todos/Index", ...)`.
+- Naming: handlers are named after their HTTP method (`Get`, `Post`, `Put`, `Patch`, `Delete`), and validated input
+  structs use a method suffix: `todoPostDto`, `todoPatchDto` (in the handler package's `dtos.go`).

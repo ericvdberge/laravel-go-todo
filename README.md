@@ -13,8 +13,8 @@ The whole app is a handful of small, hand-written files:
 main.go                          entry point (+ MIGRATE_ON_START for Docker)
 bootstrap/app.go                 wires routes, Inertia, SQLite driver, migrations
 routes/web.go                    URL → handler
-handlers/todos/todos.go          handlers: render the Vue page (Inertia), redirect back after changes
-handlers/todos/requests.go       validated input (StoreTodo, UpdateTodo)
+handlers/todos/todos.go          Get/Post/Patch/Delete handlers: render the Vue page (Inertia), redirect back after changes
+handlers/todos/dtos.go           validated input (todoPostDto, todoPatchDto)
 models/todo.go                   the Todo struct + query scopes (Ordered, Completed)
 database/migrations/migrations.go  the todos table
 resources/views/app.html         root HTML template (Inertia mounts Vue here)

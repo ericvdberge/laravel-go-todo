@@ -11,11 +11,11 @@ import (
 )
 
 func Web(route *routing.Router, cfg *config.Config) {
-	route.Get("/", todos.Index).Name("todos.index")
-	route.Post("/todos", todos.Store).Name("todos.store")
-	route.Patch("/todos/{todo}", todos.Update).Name("todos.update")
-	route.Delete("/todos/{todo}", todos.Destroy).Name("todos.destroy")
-	route.Delete("/todos", todos.DestroyCompleted).Name("todos.clear")
+	route.Get("/", todos.Get).Name("todos.get")
+	route.Post("/todos", todos.Post).Name("todos.post")
+	route.Patch("/todos/{todo}", todos.Patch).Name("todos.patch")
+	route.Delete("/todos/{todo}", todos.Delete).Name("todos.delete")
+	route.Delete("/todos", todos.DeleteCompleted).Name("todos.delete-completed")
 
 	route.Fallback(func(*web.Request) *web.Response {
 		return web.Abort(http.StatusNotFound)

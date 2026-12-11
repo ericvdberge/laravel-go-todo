@@ -1,4 +1,4 @@
-// Package todos holds the handlers behind the Vue page. Index renders it
+// Package todos holds the handlers behind the Vue page. Get renders it
 // with Inertia; every change redirects back, so Inertia reloads its props.
 package todos
 
@@ -11,7 +11,7 @@ import (
 	"app/models"
 )
 
-func Index(r *web.Request) *web.Response {
+func Get(r *web.Request) *web.Response {
 	todos, err := model.Query[models.Todo]().Scope(models.Ordered).Get(r)
 	if err != nil {
 		return web.Fail(err)
@@ -20,8 +20,8 @@ func Index(r *web.Request) *web.Response {
 	return inertia.Render("Todos/Index", inertia.Props{"todos": todos})
 }
 
-func Store(r *web.Request) *web.Response {
-	form, err := r.Validate[StoreTodo]()
+func Post(r *web.Request) *web.Response {
+	form, err := r.Validate[todoPostDto]()
 	if err != nil {
 		return web.Fail(err)
 	}
@@ -33,13 +33,13 @@ func Store(r *web.Request) *web.Response {
 	return web.Back()
 }
 
-func Update(r *web.Request) *web.Response {
+func Patch(r *web.Request) *web.Response {
 	todo, err := model.FromRoute[models.Todo](r, "todo")
 	if err != nil {
 		return web.Fail(err)
 	}
 
-	form, err := r.Validate[UpdateTodo]()
+	form, err := r.Validate[todoPatchDto]()
 	if err != nil {
 		return web.Fail(err)
 	}
@@ -51,7 +51,7 @@ func Update(r *web.Request) *web.Response {
 	return web.Back()
 }
 
-func Destroy(r *web.Request) *web.Response {
+func Delete(r *web.Request) *web.Response {
 	todo, err := model.FromRoute[models.Todo](r, "todo")
 	if err != nil {
 		return web.Fail(err)
@@ -64,7 +64,7 @@ func Destroy(r *web.Request) *web.Response {
 	return web.Back()
 }
 
-func DestroyCompleted(r *web.Request) *web.Response {
+func DeleteCompleted(r *web.Request) *web.Response {
 	if _, err := model.Query[models.Todo]().Scope(models.Completed).Delete(r); err != nil {
 		return web.Fail(err)
 	}
