@@ -1,49 +1,19 @@
-// Package todos holds the todo handlers: Inertia pages for the Vue frontend
-// (web routes) and a small JSON API (api routes) over the same model.
+// Package todos holds the web handlers behind the Vue page: they render it
+// with Inertia, and redirect back to it after each change.
 package todos
 
 import (
 	"go.laravel.com/db"
 	"go.laravel.com/inertia"
 	"go.laravel.com/model"
-	"go.laravel.com/validation"
-	"go.laravel.com/validation/rule"
 	"go.laravel.com/web"
 
 	"app/models"
+	"app/requests"
 )
 
-// StoreTodo is the input for creating a todo.
-type StoreTodo struct {
-	Title string `json:"title"`
-}
-
-func (f *StoreTodo) Rules() validation.Rules {
-	return validation.For(f,
-		rule.Field(&f.Title, rule.Required, rule.Max(255)),
-	)
-}
-
-// UpdateTodo is the input for a partial update: only the fields sent change.
-type UpdateTodo struct {
-	Title     validation.Sometimes[string] `json:"title"`
-	Completed validation.Sometimes[bool]   `json:"completed"`
-}
-
-func (f *UpdateTodo) Rules() validation.Rules {
-	return validation.For(f,
-		rule.Field(&f.Title, rule.Required, rule.Max(255)),
-	)
-}
-
-func all(r *web.Request) ([]models.Todo, error) {
-	return model.Query[models.Todo]().OrderBy("completed").Latest("id").Get(r)
-}
-
-// --- Inertia (web) ---------------------------------------------------------
-
 func Index(r *web.Request) *web.Response {
-	todos, err := all(r)
+	todos, err := model.Query[models.Todo]().Scope(models.Ordered).Get(r)
 	if err != nil {
 		return web.Fail(err)
 	}
@@ -52,13 +22,12 @@ func Index(r *web.Request) *web.Response {
 }
 
 func Store(r *web.Request) *web.Response {
-	form, err := r.Validate[StoreTodo]()
+	form, err := r.Validate[requests.StoreTodo]()
 	if err != nil {
 		return web.Fail(err)
 	}
 
-	todo := models.Todo{Title: form.Title}
-	if err := model.Create(r, &todo); err != nil {
+	if err := model.Create(r, &models.Todo{Title: form.Title}); err != nil {
 		return web.Fail(err)
 	}
 
@@ -66,7 +35,17 @@ func Store(r *web.Request) *web.Response {
 }
 
 func Update(r *web.Request) *web.Response {
-	if _, err := update(r); err != nil {
+	todo, err := model.FromRoute[models.Todo](r, "todo")
+	if err != nil {
+		return web.Fail(err)
+	}
+
+	form, err := r.Validate[requests.UpdateTodo]()
+	if err != nil {
+		return web.Fail(err)
+	}
+
+	if err := model.Update(r, &todo, db.Values{"title": form.Title, "completed": form.Completed}); err != nil {
 		return web.Fail(err)
 	}
 
@@ -74,98 +53,22 @@ func Update(r *web.Request) *web.Response {
 }
 
 func Destroy(r *web.Request) *web.Response {
-	if err := destroy(r); err != nil {
+	todo, err := model.FromRoute[models.Todo](r, "todo")
+	if err != nil {
+		return web.Fail(err)
+	}
+
+	if err := model.Delete(r, &todo); err != nil {
 		return web.Fail(err)
 	}
 
 	return web.Back()
 }
 
-func ClearCompleted(r *web.Request) *web.Response {
-	if _, err := model.Query[models.Todo]().WhereEq("completed", true).Delete(r); err != nil {
+func DestroyCompleted(r *web.Request) *web.Response {
+	if _, err := model.Query[models.Todo]().Scope(models.Completed).Delete(r); err != nil {
 		return web.Fail(err)
 	}
 
 	return web.Back()
-}
-
-// --- JSON API --------------------------------------------------------------
-
-func APIIndex(r *web.Request) *web.Response {
-	todos, err := all(r)
-	if err != nil {
-		return web.Fail(err)
-	}
-
-	return web.JSON(todos)
-}
-
-func APIStore(r *web.Request) *web.Response {
-	form, err := r.Validate[StoreTodo]()
-	if err != nil {
-		return web.Fail(err)
-	}
-
-	todo := models.Todo{Title: form.Title}
-	if err := model.Create(r, &todo); err != nil {
-		return web.Fail(err)
-	}
-
-	return web.Created(todo)
-}
-
-func APIShow(r *web.Request) *web.Response {
-	todo, err := model.FromRoute[models.Todo](r, "todo")
-	if err != nil {
-		return web.Fail(err)
-	}
-
-	return web.JSON(todo)
-}
-
-func APIUpdate(r *web.Request) *web.Response {
-	todo, err := update(r)
-	if err != nil {
-		return web.Fail(err)
-	}
-
-	return web.JSON(todo)
-}
-
-func APIDestroy(r *web.Request) *web.Response {
-	if err := destroy(r); err != nil {
-		return web.Fail(err)
-	}
-
-	return web.NoContent()
-}
-
-// --- shared ----------------------------------------------------------------
-
-func update(r *web.Request) (models.Todo, error) {
-	todo, err := model.FromRoute[models.Todo](r, "todo")
-	if err != nil {
-		return todo, err
-	}
-
-	form, err := r.Validate[UpdateTodo]()
-	if err != nil {
-		return todo, err
-	}
-
-	err = model.Update(r, &todo, db.Values{
-		"title":     form.Title,
-		"completed": form.Completed,
-	})
-
-	return todo, err
-}
-
-func destroy(r *web.Request) error {
-	todo, err := model.FromRoute[models.Todo](r, "todo")
-	if err != nil {
-		return err
-	}
-
-	return model.Delete(r, &todo)
 }
