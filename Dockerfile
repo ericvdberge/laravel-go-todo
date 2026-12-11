@@ -7,6 +7,7 @@ COPY package.json package-lock.json ./
 RUN npm ci
 COPY vite.config.ts tsconfig.json ./
 COPY resources ./resources
+COPY public ./public
 RUN npm run build
 
 # ---- 2. Backend: a static Go binary (the SQLite driver is pure Go, no CGO) --
