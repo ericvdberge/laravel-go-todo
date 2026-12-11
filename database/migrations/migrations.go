@@ -1,11 +1,21 @@
 package migrations
 
-import "go.laravel.com/db"
+import (
+	"context"
+
+	"go.laravel.com/db"
+	"go.laravel.com/schema"
+)
 
 var All = []db.Migration{
-	{Name: "0001_01_01_000000_create_users_table", Run: createUsersTable},
-	{Name: "0001_01_01_000001_create_sessions_table", Run: createSessionsTable},
-	{Name: "0001_01_01_000002_create_cache_table", Run: createCacheTable},
-	{Name: "0001_01_01_000003_create_jobs_table", Run: createJobsTable},
 	{Name: "2026_12_11_000000_create_todos_table", Run: createTodosTable},
+}
+
+func createTodosTable(ctx context.Context) error {
+	return schema.Create(ctx, "todos", func(table *schema.Blueprint) {
+		table.ID()
+		table.String("title")
+		table.Boolean("completed").Default(false)
+		table.Timestamps()
+	})
 }

@@ -4,7 +4,5 @@ node_modules
 public/build
 public/hot
 storage/*.sqlite*
-storage/logs/*
-storage/framework/air*
 /app
 *.png

@@ -7,21 +7,26 @@ A small todo app to try out **[Laravel Go](https://github.com/laravel/go)** (bet
 
 ## What's in it
 
-| Piece | Where |
-| --- | --- |
-| Migration (`todos` table) | `database/migrations/2026_12_11_000000_create_todos_table.go` |
-| Model | `models/todo.go` |
-| Validation (form structs + rules) | `handlers/todos/forms.go` |
-| Handlers (Inertia pages + JSON API) | `handlers/todos/todos.go` |
-| Routes | `routes/web.go`, `routes/api.go` |
-| Vue page | `resources/js/pages/Todos/Index.vue` |
-| Feature tests | `tests/feature/todos_test.go` |
+The whole app is about a dozen hand-written files:
 
-Started from the official `laravel/go` skeleton, with two swaps:
+```
+main.go                          entry point (+ MIGRATE_ON_START for Docker)
+bootstrap/app.go                 wires routes, Inertia, SQLite driver, migrations
+routes/web.go, routes/api.go     URL → handler
+handlers/todos/todos.go          validation rules + handlers (Inertia pages and JSON API)
+models/todo.go                   the Todo struct
+database/migrations/migrations.go  the todos table
+resources/views/app.html         root HTML template (Inertia mounts Vue here)
+resources/resources.go           embeds that template into the binary
+resources/js/app.ts              boots Vue + Inertia
+resources/js/pages/Todos/Index.vue  the todo UI
+resources/js/pages/Error.vue     error page (404/500)
+tests/                           feature tests
+```
 
-- **Postgres → SQLite**: `bootstrap/app.go` registers `sqlite.Driver` (pure Go, `modernc.org/sqlite`, no CGO) and
-  `DATABASE_URL=sqlite:storage/database.sqlite`.
-- **React → Vue 3**: `@inertiajs/vue3`, `@vitejs/plugin-vue`, and plain Vite 8 instead of Vite+.
+Compared with the official `laravel/go` skeleton this drops users/auth, the example event/listener/command/
+schedule/broadcast channel, services, seeders and factories, and the air hot-reload config. Sessions live in an
+encrypted cookie, the cache in memory and jobs run inline, so SQLite holds only the `todos` table.
 
 ### Routes
 
@@ -50,7 +55,7 @@ Needs Go 1.27+ and Node 22+.
 cp .env.example .env
 go run . key:generate
 go run . migrate
-npm install && npm run build   # or `npm run dev` for Vite HMR + air
+npm install && npm run build   # or `npm run dev` for Vite HMR + the Go server
 go run .                       # http://localhost:8000
 go test ./...
 ```

@@ -6,10 +6,35 @@ import (
 	"go.laravel.com/db"
 	"go.laravel.com/inertia"
 	"go.laravel.com/model"
+	"go.laravel.com/validation"
+	"go.laravel.com/validation/rule"
 	"go.laravel.com/web"
 
 	"app/models"
 )
+
+// StoreTodo is the input for creating a todo.
+type StoreTodo struct {
+	Title string `json:"title"`
+}
+
+func (f *StoreTodo) Rules() validation.Rules {
+	return validation.For(f,
+		rule.Field(&f.Title, rule.Required, rule.Max(255)),
+	)
+}
+
+// UpdateTodo is the input for a partial update: only the fields sent change.
+type UpdateTodo struct {
+	Title     validation.Sometimes[string] `json:"title"`
+	Completed validation.Sometimes[bool]   `json:"completed"`
+}
+
+func (f *UpdateTodo) Rules() validation.Rules {
+	return validation.For(f,
+		rule.Field(&f.Title, rule.Required, rule.Max(255)),
+	)
+}
 
 func all(r *web.Request) ([]models.Todo, error) {
 	return model.Query[models.Todo]().OrderBy("completed").Latest("id").Get(r)

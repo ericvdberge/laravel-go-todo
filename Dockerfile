@@ -16,8 +16,8 @@ COPY go.mod go.sum ./
 RUN go mod download
 COPY . .
 RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/app . \
- && mkdir -p /out/storage/app/public /out/storage/app/private \
-             /out/storage/framework/sessions /out/storage/logs /out/tmp
+ && mkdir -p /out/storage \
+             /out/tmp
 
 # ---- 3. Runtime: nothing but the binary, public assets and storage ---------
 FROM scratch
@@ -28,8 +28,8 @@ ENV APP_ENV=production \
     SERVER_HOST=0.0.0.0 \
     SERVER_PORT=8000 \
     DATABASE_URL=sqlite:storage/database.sqlite \
-    SESSION_DRIVER=database \
-    CACHE_STORE=database \
+    SESSION_DRIVER=cookie \
+    CACHE_STORE=memory \
     QUEUE_CONNECTION=sync \
     MIGRATE_ON_START=true \
     TMPDIR=/tmp

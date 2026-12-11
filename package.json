@@ -3,7 +3,7 @@
     "type": "module",
     "scripts": {
         "dev": "concurrently --kill-others --names server,vite --prefix-colors blue,magenta \"npm run dev:server\" \"npm run dev:vite\"",
-        "dev:server": "go run github.com/air-verse/air@v1.67.4",
+        "dev:server": "go run .",
         "dev:vite": "vite",
         "build": "vite build",
         "types:check": "vue-tsc --noEmit"
