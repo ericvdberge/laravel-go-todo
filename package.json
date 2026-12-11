@@ -1,0 +1,29 @@
+{
+    "private": true,
+    "type": "module",
+    "scripts": {
+        "dev": "concurrently --kill-others --names server,vite --prefix-colors blue,magenta \"npm run dev:server\" \"npm run dev:vite\"",
+        "dev:server": "go run .",
+        "dev:vite": "vite",
+        "build": "vite build",
+        "types:check": "vue-tsc --noEmit"
+    },
+    "dependencies": {
+        "@inertiajs/vue3": "^3.8.0",
+        "@tailwindcss/vite": "^4.3.3",
+        "@vitejs/plugin-vue": "^6.0.0",
+        "tailwindcss": "^4.3.3",
+        "typescript": "^5.9.3",
+        "vite": "^8.0.0",
+        "vue": "^3.5.0"
+    },
+    "devDependencies": {
+        "@types/node": "^22.13.5",
+        "concurrently": "^10.0.6",
+        "laravel-vite-plugin": "^3.2.0",
+        "vue-tsc": "^3.0.0"
+    },
+    "engines": {
+        "node": "^22.18.0 || ^24.11.0 || >=26.0.0"
+    }
+}
