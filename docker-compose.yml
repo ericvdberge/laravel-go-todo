@@ -1,0 +1,15 @@
+services:
+  app:
+    build: .
+    image: laravel-go-todo
+    ports:
+      - "8000:8000"
+    environment:
+      # Generate one with: docker run --rm laravel-go-todo key:generate --show
+      APP_KEY: ${APP_KEY:?set APP_KEY (docker run --rm laravel-go-todo key:generate --show)}
+      APP_URL: http://localhost:8000
+    volumes:
+      - todo-storage:/app/storage
+
+volumes:
+  todo-storage:
