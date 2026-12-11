@@ -16,10 +16,10 @@ COPY go.mod go.sum ./
 RUN go mod download
 COPY . .
 RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/app . \
- && mkdir -p /out/storage \
+ && mkdir -p /out/database \
              /out/tmp
 
-# ---- 3. Runtime: nothing but the binary, public assets and storage ---------
+# ---- 3. Runtime: nothing but the binary, public assets and the database dir --
 FROM scratch
 WORKDIR /app
 ENV APP_ENV=production \
@@ -27,17 +27,17 @@ ENV APP_ENV=production \
     LOG_CHANNEL=stderr \
     SERVER_HOST=0.0.0.0 \
     SERVER_PORT=8000 \
-    DATABASE_URL=sqlite:storage/database.sqlite \
+    DATABASE_URL=sqlite:database/database.sqlite \
     SESSION_DRIVER=cookie \
     CACHE_STORE=memory \
     QUEUE_CONNECTION=sync \
     MIGRATE_ON_START=true \
     TMPDIR=/tmp
 COPY --from=app --chown=65532:65532 --chmod=1777 /out/tmp /tmp
-COPY --from=app --chown=65532:65532 /out/storage ./storage
+COPY --from=app --chown=65532:65532 /out/database ./database
 COPY --from=assets /src/public ./public
 COPY --from=app /out/app ./app
 USER 65532:65532
-VOLUME ["/app/storage"]
+VOLUME ["/app/database"]
 EXPOSE 8000
 ENTRYPOINT ["/app/app"]

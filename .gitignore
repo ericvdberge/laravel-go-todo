@@ -17,4 +17,4 @@
 /public/build
 /public/hot
 Thumbs.db
-/storage/*.sqlite*
+/database/*.sqlite*

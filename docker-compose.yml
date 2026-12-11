@@ -9,7 +9,7 @@ services:
       APP_KEY: ${APP_KEY:?set APP_KEY (docker run --rm laravel-go-todo key:generate --show)}
       APP_URL: http://localhost:8000
     volumes:
-      - todo-storage:/app/storage
+      - todo-data:/app/database
 
 volumes:
-  todo-storage:
+  todo-data:

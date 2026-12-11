@@ -62,21 +62,21 @@ go test ./...
 ```sh
 docker build -t laravel-go-todo .
 KEY=$(docker run --rm laravel-go-todo key:generate --show)
-docker run -p 8000:8000 -e APP_KEY="$KEY" -v todo-storage:/app/storage laravel-go-todo
+docker run -p 8000:8000 -e APP_KEY="$KEY" -v todo-data:/app/database laravel-go-todo
 # or: APP_KEY=$KEY docker compose up --build
 ```
 
 Three stages: Node builds the assets, Go builds a static stripped binary (`CGO_ENABLED=0 -ldflags="-s -w"`), and the
-final image is `FROM scratch` with only the binary, `public/` and an empty `storage/`. It runs as a non-root user,
+final image is `FROM scratch` with only the binary, `public/` and an empty `database/` folder for the SQLite file (mount a volume there). It runs as a non-root user,
 and `MIGRATE_ON_START=true` (a few lines in `main.go`) runs migrations before serving, because there's no shell.
 
 ### How small is it?
 
 | | |
 | --- | --- |
-| Image, compressed (what gets pushed/pulled) | **13.7 MB** |
-| Image, on disk | 50.9 MB |
-| Go binary (stripped) | 36.9 MB |
+| Image, compressed (what gets pushed/pulled) | **13.6 MB** |
+| Image, on disk | 50.2 MB |
+| Go binary (stripped) | 36.4 MB |
 | Frontend assets (`public/`) | 0.24 MB |
 | Memory at idle | ~5 MiB |
 

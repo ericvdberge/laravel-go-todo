@@ -20,6 +20,6 @@ export default defineConfig({
     ],
     server: {
         host: 'localhost',
-        watch: { ignored: ['**/storage/**'] },
+        watch: { ignored: ['**/database/*.sqlite*'] },
     },
 });
