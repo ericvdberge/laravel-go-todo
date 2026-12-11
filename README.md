@@ -44,6 +44,18 @@ There is no separate JSON API: the Vue page talks to Go through Inertia (session
 | DELETE | `/todos/{todo}` | delete |
 | DELETE | `/todos` | clear completed |
 
+## Run locally
+
+Needs Go 1.27+ and Node 22+.
+
+```sh
+cp .env.example .env
+go run . key:generate
+go run . migrate
+npm install && npm run build   # or `npm run dev` for Vite HMR + the Go server
+go run .                       # http://localhost:8000
+go test ./...
+```
 
 ## Docker
 
