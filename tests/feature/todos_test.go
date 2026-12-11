@@ -32,6 +32,26 @@ func TestATodoNeedsATitle(t *testing.T) {
 	client.AssertDatabaseCount("todos", 0)
 }
 
+func TestATodoCanBeCompletedAndRenamed(t *testing.T) {
+	client := tests.New(t)
+	create(t, client, &models.Todo{Title: "Old"})
+
+	client.From("/").Patch("/todos/1", url.Values{"completed": {"true"}}).AssertRedirect("/")
+	client.AssertDatabaseHas("todos", map[string]any{"title": "Old", "completed": true})
+
+	client.From("/").Patch("/todos/1", url.Values{"title": {"New"}}).AssertRedirect("/")
+	client.AssertDatabaseHas("todos", map[string]any{"title": "New", "completed": true})
+}
+
+func TestATodoCanBeDeleted(t *testing.T) {
+	client := tests.New(t)
+	create(t, client, &models.Todo{Title: "Gone soon"})
+
+	client.From("/").Delete("/todos/1").AssertRedirect("/")
+	client.AssertDatabaseCount("todos", 0)
+	client.From("/").Delete("/todos/1").AssertNotFound()
+}
+
 func TestCompletedTodosCanBeCleared(t *testing.T) {
 	client := tests.New(t)
 	create(t, client, &models.Todo{Title: "done", Completed: true})

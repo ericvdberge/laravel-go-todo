@@ -1,5 +1,5 @@
-// Package todos holds the web handlers behind the Vue page: they render it
-// with Inertia, and redirect back to it after each change.
+// Package todos holds the handlers behind the Vue page. Index renders it
+// with Inertia; every change redirects back, so Inertia reloads its props.
 package todos
 
 import (
@@ -9,7 +9,6 @@ import (
 	"go.laravel.com/web"
 
 	"app/models"
-	"app/requests"
 )
 
 func Index(r *web.Request) *web.Response {
@@ -22,7 +21,7 @@ func Index(r *web.Request) *web.Response {
 }
 
 func Store(r *web.Request) *web.Response {
-	form, err := r.Validate[requests.StoreTodo]()
+	form, err := r.Validate[StoreTodo]()
 	if err != nil {
 		return web.Fail(err)
 	}
@@ -40,7 +39,7 @@ func Update(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	form, err := r.Validate[requests.UpdateTodo]()
+	form, err := r.Validate[UpdateTodo]()
 	if err != nil {
 		return web.Fail(err)
 	}

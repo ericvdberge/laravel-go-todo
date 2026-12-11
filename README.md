@@ -12,10 +12,9 @@ The whole app is a handful of small, hand-written files:
 ```
 main.go                          entry point (+ MIGRATE_ON_START for Docker)
 bootstrap/app.go                 wires routes, Inertia, SQLite driver, migrations
-routes/web.go, routes/api.go     URL → handler
-handlers/todos/todos.go          web handlers: render the Vue page (Inertia), redirect back after changes
-handlers/api/todos/todos.go      JSON API handlers under /api
-requests/todos.go                validated input (StoreTodo, UpdateTodo), shared by both
+routes/web.go                    URL → handler
+handlers/todos/todos.go          handlers: render the Vue page (Inertia), redirect back after changes
+handlers/todos/requests.go       validated input (StoreTodo, UpdateTodo)
 models/todo.go                   the Todo struct + query scopes (Ordered, Completed)
 database/migrations/migrations.go  the todos table
 resources/views/app.html         root HTML template (Inertia mounts Vue here)
@@ -35,7 +34,7 @@ encrypted cookie, the cache in memory and jobs run inline, so SQLite holds only 
 
 ### Routes
 
-Web (Inertia, session + CSRF):
+There is no separate JSON API: the Vue page talks to Go through Inertia (session + CSRF).
 
 | Method | Path | |
 | --- | --- | --- |
@@ -45,25 +44,6 @@ Web (Inertia, session + CSRF):
 | DELETE | `/todos/{todo}` | delete |
 | DELETE | `/todos` | clear completed |
 
-JSON API: `GET/POST /api/todos`, `GET/PATCH/DELETE /api/todos/{todo}`.
-
-```sh
-curl -X POST localhost:8000/api/todos -H 'content-type: application/json' -d '{"title":"Hi"}'
-curl -X PATCH localhost:8000/api/todos/1 -H 'content-type: application/json' -d '{"completed":true}'
-```
-
-## Run locally
-
-Needs Go 1.27+ and Node 22+.
-
-```sh
-cp .env.example .env
-go run . key:generate
-go run . migrate
-npm install && npm run build   # or `npm run dev` for Vite HMR + the Go server
-go run .                       # http://localhost:8000
-go test ./...
-```
 
 ## Docker
 

@@ -1,6 +1,4 @@
-// Package requests holds the validated input shared by the web and API
-// handlers, like Laravel's form requests.
-package requests
+package todos
 
 import (
 	"go.laravel.com/validation"
