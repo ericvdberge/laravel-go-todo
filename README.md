@@ -7,7 +7,7 @@ A small todo app to try out **[Laravel Go](https://github.com/laravel/go)** (bet
 
 ## What's in it
 
-The whole app is about a dozen hand-written files:
+The whole app is a handful of small, hand-written files:
 
 ```
 main.go                          entry point (+ MIGRATE_ON_START for Docker)
@@ -19,8 +19,11 @@ database/migrations/migrations.go  the todos table
 resources/views/app.html         root HTML template (Inertia mounts Vue here)
 resources/resources.go           embeds that template into the binary
 resources/js/app.ts              boots Vue + Inertia
-resources/js/pages/Todos/Index.vue  the todo UI
+resources/js/pages/Todos/Index.vue  the page: wires composables to components
 resources/js/pages/Error.vue     error page (404/500)
+resources/js/components/todos/   TodoForm, TodoList, TodoItem, TodoFooter
+resources/js/composables/        useTodos (state + server actions), useTodoFilter, useInlineEdit
+resources/js/types/todo.ts       Todo type, matching models/todo.go
 tests/                           feature tests
 ```
 
