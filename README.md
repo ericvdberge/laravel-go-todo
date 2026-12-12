@@ -15,7 +15,7 @@ cd laravel-go-todo
 docker compose up -d --build
 ```
 
-Open **http://localhost:8000**. Works on Intel/AMD and Apple Silicon.
+Open **http://localhost:8000**.
 
 The first start takes a few minutes, while the embedding model (~470 MB) downloads. Until it's ready, search uses
 plain text matching. Tables, sample todos and the app key are created automatically.
