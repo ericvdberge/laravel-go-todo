@@ -10,12 +10,18 @@ services:
       APP_KEY: ${APP_KEY:-base64:idFKsTzpYeIE71m/DqxT+65wa+mWy3tNzAoNHq5EwXM=}
       APP_URL: http://localhost:8000
       DATABASE_URL: postgres://todo:${DB_PASSWORD:-todo}@postgres:5432/todo?sslmode=disable
+      EMBEDDING_URL: http://embeddings
+      EMBEDDING_MODEL: ${EMBEDDING_MODEL:-BAAI/bge-small-en-v1.5}
     depends_on:
       postgres:
         condition: service_healthy
+      # Not waited for: until the model is loaded, the search page falls back to text search.
+      embeddings:
+        condition: service_started
 
+  # PostgreSQL 17 with the pgvector extension (the app's migration runs `create extension vector`).
   postgres:
-    image: postgres:17-alpine
+    image: pgvector/pgvector:pg17
     environment:
       POSTGRES_USER: todo
       POSTGRES_PASSWORD: ${DB_PASSWORD:-todo}
@@ -31,5 +37,19 @@ services:
       timeout: 5s
       retries: 15
 
+  # A small embedding model (BAAI/bge-small-en-v1.5: 384 dimensions, ~130 MB, CPU only) behind
+  # Hugging Face's text-embeddings-inference, which serves an OpenAI-compatible POST /v1/embeddings.
+  # The model is downloaded on first start and kept in the embeddings-models volume.
+  # Another model must also return 384 dimensions, or change models.EmbeddingDimensions + migrate fresh.
+  embeddings:
+    image: ghcr.io/huggingface/text-embeddings-inference:cpu-1.8
+    command: ["--model-id", "${EMBEDDING_MODEL:-BAAI/bge-small-en-v1.5}"]
+    # Published so `go run .` on the host can use it too (EMBEDDING_URL in .env.example).
+    ports:
+      - "127.0.0.1:${EMBEDDING_PORT:-8080}:80"
+    volumes:
+      - embeddings-models:/data
+
 volumes:
   postgres-data:
+  embeddings-models:

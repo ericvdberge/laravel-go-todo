@@ -2,8 +2,10 @@ package tests
 
 import (
 	"os"
+	"strings"
 	"testing"
 
+	"go.laravel.com/httpclienttest"
 	"go.laravel.com/laraveltest"
 
 	"app/bootstrap"
@@ -11,7 +13,8 @@ import (
 
 // New runs on an in-memory SQLite database, or on PostgreSQL when
 // TEST_DATABASE_URL is set, e.g. postgres://todo:todo@127.0.0.1/todo?sslmode=disable
-// (RefreshDatabase then uses todo_test_1, todo_test_2, ... beside it).
+// (RefreshDatabase then uses todo_test_1, todo_test_2, ... beside it; semantic
+// search needs PostgreSQL with pgvector). Embedding requests get a fake answer.
 func New(t testing.TB, with ...laraveltest.Option) *laraveltest.Client {
 	databaseURL := os.Getenv("TEST_DATABASE_URL")
 	if databaseURL == "" {
@@ -27,9 +30,19 @@ func New(t testing.TB, with ...laraveltest.Option) *laraveltest.Client {
 			"SESSION_DRIVER":    "memory",
 			"CACHE_STORE":       "memory",
 			"QUEUE_CONNECTION":  "sync",
+			"SEARCH_ENGINE":     "database",
+			"EMBEDDING_URL":     EmbeddingURL,
 		}),
 		laraveltest.RefreshDatabase,
 	}, with...)
 
-	return laraveltest.New(t, bootstrap.Options(), with...)
+	client := laraveltest.New(t, bootstrap.Options(), with...)
+	httpclienttest.New(client).Respond(EmbeddingURL+"/*", fakeEmbeddings())
+
+	return client
+}
+
+// OnPostgres reports whether the tests run on PostgreSQL, where pgvector is.
+func OnPostgres() bool {
+	return strings.HasPrefix(os.Getenv("TEST_DATABASE_URL"), "postgres")
 }
