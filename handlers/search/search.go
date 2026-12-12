@@ -22,8 +22,10 @@ const (
 	limit = 50
 	// minSimilarity is the least cosine similarity of a semantic match. Each
 	// embedding model spreads its scores differently: raise it when unrelated
-	// todos show up, lower it when related ones are missing.
-	minSimilarity = 0.6
+	// todos show up, lower it when related ones are missing. For
+	// paraphrase-multilingual-MiniLM-L12-v2, related titles mostly score 0.5
+	// and up, unrelated ones mostly below (bge-small-en-v1.5 needed 0.6).
+	minSimilarity = 0.5
 )
 
 func Get(r *web.Request) *web.Response {

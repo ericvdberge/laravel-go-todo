@@ -54,7 +54,8 @@ Whenever a todo's title is created or changed, Laravel embeds it through `servic
 in `todos.embedding` (`vector(384)`). Laravel Go doesn't call embedding providers itself, so the embedder uses the
 official OpenAI Go SDK, which talks to any OpenAI-compatible server (`EMBEDDING_URL`, `EMBEDDING_MODEL`, optional
 `EMBEDDING_API_KEY`). Docker compose runs one, the `embeddings` service: Hugging Face's text-embeddings-inference
-with `BAAI/bge-small-en-v1.5` (384 dimensions, ~130 MB, CPU). Ollama or OpenAI itself work too.
+with `sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2` (384 dimensions, ~470 MB, CPU), which is multilingual: a Dutch
+query finds English todos and the other way around. Ollama or OpenAI itself work too.
 
 - Todos created before the embedding column existed (or while the model was down) have no embedding yet:
   `go run . search:import Todo` (or `docker compose run --rm app search:import Todo`) embeds them all.
