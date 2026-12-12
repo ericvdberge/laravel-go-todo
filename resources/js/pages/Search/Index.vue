@@ -16,7 +16,7 @@ const props = defineProps<{
     notices: string[];
 }>();
 
-const { toggle, rename, remove } = useTodos(() => props.results);
+const { toggle, rename, remove } = useTodos();
 
 const q = ref(props.q);
 const mode = ref<SearchMode>(props.mode);

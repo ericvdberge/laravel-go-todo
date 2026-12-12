@@ -13,6 +13,7 @@ import (
 	"go.laravel.com/web"
 
 	"app/database/migrations"
+	"app/database/seeders"
 	"app/models"
 	"app/resources"
 	"app/routes"
@@ -37,13 +38,14 @@ func Options() laravel.Options {
 				option.WithAPIKey(env.String("EMBEDDING_API_KEY", "")),
 				option.WithMaxRetries(0), // when it's down, search falls back to text at once
 			)
-			embedder.Model = env.String("EMBEDDING_MODEL", "BAAI/bge-small-en-v1.5")
+			embedder.Model = env.String("EMBEDDING_MODEL", "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2")
 		},
 		Views: resources.Views,
 
 		// The DATABASE_URL scheme picks the driver: sqlite: or postgres://.
 		Drivers:    []db.Driver{sqlite.Driver, postgres.Driver},
 		Migrations: migrations.All,
+		Seeders:    seeders.All,
 
 		Searchable:     []any{models.Todo{}},
 		SearchEmbedder: embedder,

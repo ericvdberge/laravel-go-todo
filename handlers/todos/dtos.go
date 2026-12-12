@@ -5,6 +5,24 @@ import (
 	"go.laravel.com/validation/rule"
 )
 
+const (
+	filterAll       = "all"
+	filterActive    = "active"
+	filterCompleted = "completed"
+)
+
+// todoGetDto is the todo page's query string. r.QueryInto is lenient: an
+// unknown filter is dropped, so the field keeps its starting value.
+type todoGetDto struct {
+	Filter string `json:"filter"`
+}
+
+func (f *todoGetDto) Rules() validation.Rules {
+	return validation.For(f,
+		rule.Field(&f.Filter, rule.In(filterAll, filterActive, filterCompleted)),
+	)
+}
+
 type todoPostDto struct {
 	Title string `json:"title"`
 }

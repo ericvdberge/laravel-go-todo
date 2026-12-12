@@ -17,6 +17,7 @@ RUN go mod download
 COPY . .
 RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/app . \
  && mkdir -p /out/database \
+             /out/storage \
              /out/tmp
 
 # ---- 3. Runtime: nothing but the binary and public assets ------------------
@@ -35,9 +36,14 @@ ENV APP_ENV=production \
     CACHE_STORE=memory \
     QUEUE_CONNECTION=sync \
     MIGRATE_ON_START=true \
+    SEED_ON_START=true \
+    EMBED_ON_START=true \
+    APP_KEY_FILE=/app/storage/app_key \
     TMPDIR=/tmp
 COPY --from=app --chown=65532:65532 --chmod=1777 /out/tmp /tmp
 COPY --from=app --chown=65532:65532 /out/database ./database
+# APP_KEY_FILE lives here: mount a volume so the generated key survives restarts.
+COPY --from=app --chown=65532:65532 /out/storage ./storage
 COPY --from=assets /src/public ./public
 COPY --from=app /out/app ./app
 USER 65532:65532

@@ -7,7 +7,7 @@ import (
 )
 
 // EmbeddingDimensions is the size of the vectors in todos.embedding: what the
-// embedding model (EMBEDDING_MODEL, BAAI/bge-small-en-v1.5 by default) returns.
+// embedding model (EMBEDDING_MODEL, sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2 by default) returns.
 const EmbeddingDimensions = 384
 
 // Todo is searchable by its title: as text (a case-insensitive substring

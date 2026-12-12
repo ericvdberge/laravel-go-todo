@@ -8,6 +8,7 @@ import (
 	"go.laravel.com/laraveltest"
 	"go.laravel.com/model"
 	"go.laravel.com/search"
+	"go.laravel.com/webtest"
 
 	"app/models"
 	"app/tests"
@@ -18,6 +19,50 @@ func TestTheTodoPageRenders(t *testing.T) {
 	create(t, client, &models.Todo{Title: "Try Laravel Go"})
 
 	client.Get("/").AssertOK().AssertInertia("Todos/Index")
+}
+
+func TestTodosArePagedForInfiniteScroll(t *testing.T) {
+	client := tests.New(t)
+	for i := 1; i <= 25; i++ {
+		create(t, client, &models.Todo{Title: fmt.Sprintf("todo %d", i)})
+	}
+
+	var next string
+	client.Get("/").AssertOK().AssertInertiaMatches(func(props *webtest.JSON) {
+		props.Count("todos.data", 20).
+			Equals("todos.data.0.title", "todo 25").
+			Equals("counts.total", 25).
+			Where("todos.next_page_url", func(u string) bool { next = u; return u != "" }).
+			Etc()
+	})
+
+	page, err := url.Parse(next)
+	if err != nil {
+		t.Fatal(err)
+	}
+	client.Get(page.RequestURI()).AssertOK().AssertInertiaMatches(func(props *webtest.JSON) {
+		props.Count("todos.data", 5).
+			Equals("todos.data.0.title", "todo 5").
+			Equals("todos.next_page_url", nil).
+			Etc()
+	})
+}
+
+func TestTheFilterNarrowsTheTodosButNotTheCounts(t *testing.T) {
+	client := tests.New(t)
+	create(t, client, &models.Todo{Title: "done", Completed: true})
+	create(t, client, &models.Todo{Title: "open"})
+
+	client.Get("/?filter=completed").AssertOK().AssertInertiaMatches(func(props *webtest.JSON) {
+		props.Equals("filter", "completed").
+			Count("todos.data", 1).
+			Equals("todos.data.0.title", "done").
+			Equals("counts", map[string]int{"total": 2, "remaining": 1, "completed": 1}).
+			Etc()
+	})
+
+	client.Get("/?filter=active").AssertOK().AssertProp("todos.data.0.title", "open").AssertPropMissing("todos.data.1")
+	client.Get("/?filter=bogus").AssertOK().AssertProp("filter", "all").AssertProp("todos.data.0.title", "open")
 }
 
 func TestATodoCanBeCreatedFromTheWebForm(t *testing.T) {

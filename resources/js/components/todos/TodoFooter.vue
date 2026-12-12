@@ -9,7 +9,7 @@ const emit = defineEmits<{ clearCompleted: [] }>();
 
 <template>
     <footer
-        class="flex items-center justify-between border-t border-[#e3e3e0] bg-[#FDFDFC] px-4 py-2 text-xs text-[#706f6c]"
+        class="flex items-center justify-between border-b border-[#e3e3e0] bg-[#FDFDFC] px-4 py-2 text-xs text-[#706f6c]"
     >
         <span>{{ remaining }} {{ remaining === 1 ? 'item' : 'items' }} left</span>
         <div class="flex gap-1">
