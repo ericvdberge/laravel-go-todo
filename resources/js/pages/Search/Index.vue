@@ -9,12 +9,20 @@ import type { SearchMode, Todo } from '@/types/todo';
 
 defineOptions({ layout: AppLayout });
 
-const props = defineProps<{ q: string; mode: SearchMode; results: Todo[]; notice: string | null }>();
+const props = defineProps<{
+    q: string;
+    mode: SearchMode;
+    rerank: boolean;
+    reranked: boolean;
+    results: Todo[];
+    notices: string[];
+}>();
 
 const { toggle, rename, remove } = useTodos(() => props.results);
 
 const q = ref(props.q);
 const mode = ref<SearchMode>(props.mode);
+const rerank = ref(props.rerank);
 const searching = ref(false);
 
 const modes: { value: SearchMode; label: string; hint: string }[] = [
@@ -31,7 +39,7 @@ function search(delay: number) {
     timer = setTimeout(() => {
         router.get(
             '/search',
-            { q: q.value, mode: mode.value },
+            { q: q.value, mode: mode.value, rerank: rerank.value ? 1 : 0 },
             {
                 preserveState: true,
                 preserveScroll: true,
@@ -43,7 +51,7 @@ function search(delay: number) {
     }, delay);
 }
 watch(q, () => search(300));
-watch(mode, () => search(0));
+watch([mode, rerank], () => search(0));
 onBeforeUnmount(() => clearTimeout(timer));
 
 const empty = computed(() => (props.q.trim() ? `No todos match “${props.q.trim()}”.` : 'Type to search your todos.'));
@@ -54,7 +62,7 @@ const empty = computed(() => (props.q.trim() ? `No todos match “${props.q.trim
 
     <header class="mb-8 flex items-baseline justify-between">
         <h1 class="text-3xl font-semibold tracking-tight">Search</h1>
-        <span class="text-sm text-[#706f6c]">pgvector · text</span>
+        <span class="text-sm text-[#706f6c]">pgvector · text · reranker</span>
     </header>
 
     <form class="mb-4" role="search" @submit.prevent="search(0)">
@@ -85,14 +93,27 @@ const empty = computed(() => (props.q.trim() ? `No todos match “${props.q.trim
                 {{ m.label }}
             </button>
         </div>
-        <span class="text-xs text-[#a1a09a]" aria-live="polite">
-            {{ searching ? 'Searching…' : q.trim() ? `${results.length} result${results.length === 1 ? '' : 's'}` : '' }}
+        <label class="flex cursor-pointer items-center gap-2 text-sm text-[#706f6c]" title="Reorder the results with a cross-encoder model">
+            <input v-model="rerank" type="checkbox" name="rerank" class="size-4 accent-[#F53003]" />
+            Rerank
+        </label>
+    </div>
+
+    <div class="mb-4 flex items-baseline justify-between gap-3 text-xs">
+        <p class="text-[#706f6c]">{{ modes.find((m) => m.value === mode)?.hint }}</p>
+        <span class="shrink-0 text-[#a1a09a]" aria-live="polite">
+            <template v-if="searching">Searching…</template>
+            <template v-else-if="q.trim()">
+                {{ results.length }} result{{ results.length === 1 ? '' : 's' }}{{ reranked ? ', reranked' : '' }}
+            </template>
         </span>
     </div>
 
-    <p class="mb-4 text-xs text-[#706f6c]">{{ modes.find((m) => m.value === mode)?.hint }}</p>
-
-    <p v-if="notice" class="mb-4 rounded-lg border border-[#F53003]/30 bg-[#F53003]/5 px-4 py-3 text-sm text-[#1b1b18]">
+    <p
+        v-for="notice in notices"
+        :key="notice"
+        class="mb-4 rounded-lg border border-[#F53003]/30 bg-[#F53003]/5 px-4 py-3 text-sm text-[#1b1b18]"
+    >
         {{ notice }}
     </p>
 

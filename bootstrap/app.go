@@ -34,7 +34,8 @@ func Options() laravel.Options {
 			embedder.Model = env.String("EMBEDDING_MODEL", "BAAI/bge-small-en-v1.5")
 			embedder.Key = env.String("EMBEDDING_API_KEY", "")
 		},
-		Views: resources.Views,
+		Views:    resources.Views,
+		Services: laravel.BuildServices(services.New),
 
 		// The DATABASE_URL scheme picks the driver: sqlite: or postgres://.
 		Drivers:    []db.Driver{sqlite.Driver, postgres.Driver},

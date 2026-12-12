@@ -1,7 +1,7 @@
 # Laravel Go Todo
 
 A small todo app to try out **[Laravel Go](https://github.com/laravel/go)** (beta, `go.laravel.com v0.3.0`) with a
-**Vue 3 + Inertia** frontend, **PostgreSQL + pgvector** (or SQLite) storage, text + semantic search, and a tiny **Docker** image.
+**Vue 3 + Inertia** frontend, **PostgreSQL + pgvector** (or SQLite) storage, text + semantic search with a reranker, and a tiny **Docker** image.
 
 ![screenshot](screenshot.png)
 
@@ -16,9 +16,11 @@ routes/web.go                    URL → handler
 handlers/todos/todos.go          Get/Post/Patch/Delete handlers: render the Vue page (Inertia), redirect back after changes
 handlers/todos/dtos.go           validated input (todoPostDto, todoPatchDto)
 handlers/stats/stats.go          Get: counts for the stats page
-handlers/search/search.go        Get: the search page (text, semantic or hybrid; falls back to text)
+handlers/search/search.go        Get: the search page (text, semantic or hybrid, then reranked; falls back to text)
 handlers/search/dtos.go          its query string (searchGetDto)
 services/embedder.go             calls the embedding model (OpenAI-compatible /v1/embeddings)
+services/reranker.go             calls the reranker model (text-embeddings-inference /rerank)
+services/services.go             Services, built once at startup: holds the Reranker
 models/todo.go                   the Todo struct, its search tags + query scopes (Ordered, Completed)
 database/migrations/migrations.go  the todos table, and its pgvector embedding column
 resources/views/app.html         root HTML template (Inertia mounts Vue here)
@@ -49,6 +51,13 @@ search service: it queries the `todos` table):
 | **Text** | case-insensitive substring match on the title (`search:"text"`) | no |
 | **Semantic** | cosine similarity between the query's embedding and each title's, in pgvector (HNSW index) | yes |
 | **Hybrid** (default) | both rankings fused (reciprocal rank fusion) | yes, and exact words still rank high |
+
+Then, unless you untick **Rerank**, the candidates (at most 50) are reordered by a **reranker**: a cross-encoder
+model (`BAAI/bge-reranker-base`, the `reranker` compose service, `RERANK_URL`) that reads the query and each title
+together and scores how well the title answers it. That's more accurate than comparing two separately computed
+embeddings, but costs a model call per search, which is why it only reorders what the search already found: it
+changes the order, never which todos match. With `RERANK_URL` empty, reranking is off; if the reranker is
+unreachable, the page says so and keeps the search's own order.
 
 Whenever a todo's title is created or changed, Laravel embeds it through `services.Embedder` and stores the vector
 in `todos.embedding` (`vector(384)`). The embedder calls any OpenAI-compatible `/v1/embeddings` endpoint
@@ -81,7 +90,7 @@ There is no separate JSON API: the Vue page talks to Go through Inertia (session
 | PATCH | `/todos/{todo}` | update title and/or `completed` |
 | DELETE | `/todos/{todo}` | delete |
 | DELETE | `/todos` | clear completed |
-| GET | `/search?q=…&mode=hybrid\|semantic\|text` | search page |
+| GET | `/search?q=…&mode=hybrid\|semantic\|text&rerank=1\|0` | search page |
 | GET | `/stats` | stats page |
 
 The nav links are Inertia `<Link>`s: clicking one fetches the next page's props as JSON and swaps the Vue page
@@ -92,7 +101,7 @@ in place, without a full reload. There's no client-side router; Go's routes are 
 Needs Go 1.27+ and Node 22+.
 
 ```sh
-docker compose up -d postgres embeddings  # PostgreSQL + pgvector on :5432, the embedding model on :8080
+docker compose up -d postgres embeddings reranker  # PostgreSQL + pgvector on :5432, the models on :8080 and :8081
                                           # (or switch DATABASE_URL to SQLite in .env: no semantic search)
 cp .env.example .env
 go run . key:generate
@@ -101,7 +110,7 @@ npm install && npm run build   # or `npm run dev` for Vite HMR + the Go server
 go run .                       # http://localhost:8000
 go test ./...                  # fast, on in-memory SQLite (semantic search tests skip)
 # the same tests on PostgreSQL + pgvector, semantic search included (the user needs CREATEDB: tests use
-# todo_test_1, todo_test_2, ...). Tests never call the real model: tests/embeddings.go fakes it.
+# todo_test_1, todo_test_2, ...). Tests never call the real models: tests/embeddings.go fakes them.
 TEST_DATABASE_URL='postgres://todo:todo@127.0.0.1/todo?sslmode=disable' go test ./...
 ```
 
@@ -113,8 +122,9 @@ docker compose up --build      # http://localhost:8000
 
 That starts a `pgvector/pgvector:pg17` container (PostgreSQL 17 with pgvector; data in the `postgres-data` volume,
 published on 127.0.0.1:5432, or `DB_PORT`), the `embeddings` container (the model is downloaded on first start into
-the `embeddings-models` volume; published on 127.0.0.1:8080, or `EMBEDDING_PORT`), waits for Postgres's
-healthcheck, then the app, which migrates on start. Until the model has loaded, search falls back to text.
+the `embeddings-models` volume; published on 127.0.0.1:8080, or `EMBEDDING_PORT`), the `reranker` container
+(likewise, `reranker-models`, 127.0.0.1:8081 or `RERANK_PORT`), waits for Postgres's healthcheck, then the app,
+which migrates on start. Until the models have loaded, search falls back to text and to no reranking.
 
 Upgrading from the earlier `postgres:17-alpine` setup keeps the `postgres-data` volume (same major version). If
 Postgres complains about it (e.g. a collation version warning, alpine vs. Debian), the simplest fix for dev data is
