@@ -5,10 +5,10 @@ services:
     ports:
       - "8000:8000"
     environment:
-      # Generate one with: docker run --rm laravel-go-todo key:generate --show
-      APP_KEY: ${APP_KEY:?set APP_KEY (docker run --rm laravel-go-todo key:generate --show)}
+      # A fixed key so `docker compose up` works out of the box (also read from .env).
+      # For anything public, set your own: docker compose run --rm --no-deps app key:generate --show
+      APP_KEY: ${APP_KEY:-base64:idFKsTzpYeIE71m/DqxT+65wa+mWy3tNzAoNHq5EwXM=}
       APP_URL: http://localhost:8000
-      # Overrides the image's SQLite default; MIGRATE_ON_START migrates Postgres on boot.
       DATABASE_URL: postgres://todo:${DB_PASSWORD:-todo}@postgres:5432/todo?sslmode=disable
     depends_on:
       postgres:
@@ -20,9 +20,9 @@ services:
       POSTGRES_USER: todo
       POSTGRES_PASSWORD: ${DB_PASSWORD:-todo}
       POSTGRES_DB: todo
-    # Uncomment to reach it from the host, e.g. for `go run .` or the Postgres test run.
-    # ports:
-    #   - "5432:5432"
+    # Published so `go run .` and `go test` on the host can use it too (see .env.example).
+    ports:
+      - "127.0.0.1:${DB_PORT:-5432}:5432"  # DB_PORT=5433 if a local Postgres already uses 5432
     volumes:
       - postgres-data:/var/lib/postgresql/data
     healthcheck:
