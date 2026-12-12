@@ -73,8 +73,7 @@ docker run -p 8000:8000 -e APP_KEY="$KEY" -v todo-data:/app/database laravel-go-
 # or: APP_KEY=$KEY docker compose up --build
 ```
 
-Three stages: Node builds the assets, Go builds a static stripped binary (`CGO_ENABLED=0 -ldflags="-s -w"`) and packs it with
-[UPX](https://upx.github.io/), and the
+Three stages: Node builds the assets, Go builds a static stripped binary (`CGO_ENABLED=0 -ldflags="-s -w"`), and the
 final image is `FROM scratch` with only the binary, `public/` and an empty `database/` folder for the SQLite file (mount a volume there). It runs as a non-root user,
 and `MIGRATE_ON_START=true` (a few lines in `main.go`) runs migrations before serving, because there's no shell.
 
@@ -82,16 +81,26 @@ and `MIGRATE_ON_START=true` (a few lines in `main.go`) runs migrations before se
 
 | | |
 | --- | --- |
-| Image, compressed (what gets pushed/pulled) | **9.8 MB** (13.6 MB without UPX) |
-| Image, on disk | **19.9 MB** (50.3 MB without UPX) |
-| Go binary (stripped → UPX) | 36.3 MB → 9.7 MB |
+| Image, compressed (what gets pushed/pulled) | **13.6 MB** |
+| Image, on disk | 50.2 MB |
+| Go binary (stripped) | 36.3 MB |
 | Frontend assets (`public/`) | 0.26 MB |
-| Start-up | ~0.9 s (~40 ms without UPX) |
-| Memory at idle | ~40 MiB (~7 MiB without UPX) |
+| Memory at idle / after 5,000 requests | ~5 MiB / ~10 MiB |
 
-UPX trades RAM and start-up time for size: the packed binary unpacks itself into memory on every start, so the
-whole 36 MB is resident instead of only the pages in use. Registry layers are gzipped anyway, so the pull gets
-~30% smaller while the on-disk size drops by 60%. To skip it, remove the `upx` lines from the `Dockerfile`.
+#### Why no UPX or zstd?
+
+Both were measured in Docker against this image:
+
+| | Plain (this Dockerfile) | zstd layers | UPX-packed binary |
+| --- | --- | --- | --- |
+| Download | 13.6 MB | 12.1 MB | 9.8 MB |
+| On disk | 50.2 MB | 48.7 MB | 19.9 MB |
+| `docker run` until ready | ~0.3–0.45 s | ~0.25 s | ~1.5–1.8 s |
+| Memory idle / under load | 5 / 10 MiB | 5 / 10 MiB | 39 / 45 MiB |
+
+UPX unpacks the whole binary into memory on every start, so it can't be loaded lazily from disk or shared
+between containers: ~35 MiB more per container and over a second slower to start. zstd only shrinks the
+download by ~1.5 MB, because Docker's zstd encoder tops out around zstd level 11 and registries gzip layers anyway.
 
 Most of the binary is the framework's batteries (queues, mail, OpenTelemetry, Redis, Postgres and gRPC clients, etc.)
 plus the pure-Go SQLite engine. For comparison, a typical `php:8.x-fpm` + nginx Laravel image is a few hundred MB.

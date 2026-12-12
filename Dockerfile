@@ -10,17 +10,12 @@ COPY resources ./resources
 RUN npm run build
 
 # ---- 2. Backend: a static Go binary (the SQLite driver is pure Go, no CGO) --
-# -s -w drops the symbol and debug tables; UPX then packs the ~36 MB binary
-# to roughly a quarter of that. It unpacks itself in memory at start-up, which
-# costs a few hundred milliseconds once per container start.
 FROM golang:1.27-alpine AS app
-RUN apk add --no-cache upx
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
 COPY . .
-RUN CGO_ENABLED=0 go build -trimpath -buildvcs=false -ldflags="-s -w" -o /out/app . \
- && upx --best --lzma /out/app \
+RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/app . \
  && mkdir -p /out/database \
              /out/tmp
 
