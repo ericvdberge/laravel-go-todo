@@ -1,7 +1,7 @@
 # Laravel Go Todo
 
 A small todo app to try out **[Laravel Go](https://github.com/laravel/go)** (beta, `go.laravel.com v0.3.0`) with a
-**Vue 3 + Inertia** frontend, **SQLite** storage and a tiny **Docker** image.
+**Vue 3 + Inertia** frontend, **SQLite** or **PostgreSQL** storage and a tiny **Docker** image.
 
 ![screenshot](screenshot.png)
 
@@ -11,7 +11,7 @@ The whole app is a handful of small, hand-written files:
 
 ```
 main.go                          entry point (+ MIGRATE_ON_START for Docker)
-bootstrap/app.go                 wires routes, Inertia, SQLite driver, migrations
+bootstrap/app.go                 wires routes, Inertia, SQLite + PostgreSQL drivers, migrations
 routes/web.go                    URL → handler
 handlers/todos/todos.go          Get/Post/Patch/Delete handlers: render the Vue page (Inertia), redirect back after changes
 handlers/todos/dtos.go           validated input (todoPostDto, todoPatchDto)
@@ -33,7 +33,12 @@ tests/                           feature tests
 
 Compared with the official `laravel/go` skeleton this drops users/auth, the example event/listener/command/
 schedule/broadcast channel, services, seeders and factories, and the air hot-reload config. Sessions live in an
-encrypted cookie, the cache in memory and jobs run inline, so SQLite holds only the `todos` table.
+encrypted cookie, the cache in memory and jobs run inline, so the database holds only the `todos` table.
+
+### SQLite or PostgreSQL
+
+Both drivers are compiled in and the `DATABASE_URL` scheme picks one: `sqlite:database/database.sqlite` (the
+default) or `postgres://user:pass@host:5432/db?sslmode=disable`. The migration and queries are the same for both.
 
 ### Routes
 
@@ -62,6 +67,8 @@ go run . migrate
 npm install && npm run build   # or `npm run dev` for Vite HMR + the Go server
 go run .                       # http://localhost:8000
 go test ./...
+# the same tests on PostgreSQL (the user needs CREATEDB: tests use todo_test_1, todo_test_2, ...)
+TEST_DATABASE_URL='postgres://todo:todo@127.0.0.1/todo?sslmode=disable' go test ./...
 ```
 
 ## Docker
@@ -70,7 +77,14 @@ go test ./...
 docker build -t laravel-go-todo .
 KEY=$(docker run --rm laravel-go-todo key:generate --show)
 docker run -p 8000:8000 -e APP_KEY="$KEY" -v todo-data:/app/database laravel-go-todo
-# or: APP_KEY=$KEY docker compose up --build
+```
+
+`docker compose` runs the app on **PostgreSQL** instead: it starts a `postgres:17-alpine` container (data in the
+`postgres-data` volume), waits for its healthcheck, and points `DATABASE_URL` at it. Set `DB_PASSWORD` to change
+the default `todo` password.
+
+```sh
+APP_KEY=$KEY docker compose up --build
 ```
 
 Three stages: Node builds the assets, Go builds a static stripped binary (`CGO_ENABLED=0 -ldflags="-s -w"`), and the

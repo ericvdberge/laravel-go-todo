@@ -8,8 +8,28 @@ services:
       # Generate one with: docker run --rm laravel-go-todo key:generate --show
       APP_KEY: ${APP_KEY:?set APP_KEY (docker run --rm laravel-go-todo key:generate --show)}
       APP_URL: http://localhost:8000
+      # Overrides the image's SQLite default; MIGRATE_ON_START migrates Postgres on boot.
+      DATABASE_URL: postgres://todo:${DB_PASSWORD:-todo}@postgres:5432/todo?sslmode=disable
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: todo
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-todo}
+      POSTGRES_DB: todo
+    # Uncomment to reach it from the host, e.g. for `go run .` or the Postgres test run.
+    # ports:
+    #   - "5432:5432"
     volumes:
-      - todo-data:/app/database
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U todo -d todo"]
+      interval: 2s
+      timeout: 5s
+      retries: 15
 
 volumes:
-  todo-data:
+  postgres-data:
