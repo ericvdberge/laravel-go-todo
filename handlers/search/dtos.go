@@ -8,9 +8,8 @@ import (
 // searchGetDto is the search page's query string. r.QueryInto is lenient: an
 // unknown mode is dropped, so the field keeps its starting value.
 type searchGetDto struct {
-	Q      string `json:"q"`
-	Mode   string `json:"mode"`
-	Rerank bool   `json:"rerank"`
+	Q    string `json:"q"`
+	Mode string `json:"mode"`
 }
 
 func (f *searchGetDto) Rules() validation.Rules {

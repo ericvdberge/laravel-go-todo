@@ -12,14 +12,11 @@ services:
       DATABASE_URL: postgres://todo:${DB_PASSWORD:-todo}@postgres:5432/todo?sslmode=disable
       EMBEDDING_URL: http://embeddings
       EMBEDDING_MODEL: ${EMBEDDING_MODEL:-BAAI/bge-small-en-v1.5}
-      RERANK_URL: http://reranker
     depends_on:
       postgres:
         condition: service_healthy
-      # Not waited for: until the models are loaded, search falls back to text, and to no reranking.
+      # Not waited for: until the model is loaded, the search page falls back to text search.
       embeddings:
-        condition: service_started
-      reranker:
         condition: service_started
 
   # PostgreSQL 17 with the pgvector extension (the app's migration runs `create extension vector`).
@@ -53,17 +50,6 @@ services:
     volumes:
       - embeddings-models:/data
 
-  # A cross-encoder reranker (BAAI/bge-reranker-base: ~280M parameters, ~1.1 GB, CPU) on the same server,
-  # serving POST /rerank. The search page reorders its candidates (at most 50 titles) with it.
-  reranker:
-    image: ghcr.io/huggingface/text-embeddings-inference:cpu-1.8
-    command: ["--model-id", "${RERANK_MODEL:-BAAI/bge-reranker-base}"]
-    ports:
-      - "127.0.0.1:${RERANK_PORT:-8081}:80"
-    volumes:
-      - reranker-models:/data
-
 volumes:
   postgres-data:
   embeddings-models:
-  reranker-models:

@@ -73,3 +73,6 @@ python eval/search/cutoff.py minilm=8081   # reranker as a filter
 ```
 
 Each line of output is one configuration's averages; `OUT=results.json` also saves the top 3 of every query.
+
+The app no longer reranks (because of these results), so `run.py` applies a reranker itself: it reorders each
+results page by the reranker's scores, as the app's reranking step did; the latency then includes that call.

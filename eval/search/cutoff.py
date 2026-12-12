@@ -4,8 +4,8 @@ sys.path.insert(0, os.path.dirname(__file__))
 import run
 D = run.D
 ports = dict(a.split("=") for a in sys.argv[1:])
-p = run.start("", 0.5)
-cands = {q: run.search(q, "hybrid", False)[0] for q in D["queries"]}
+p = run.start(0.5)
+cands = {q: run.search(q, "hybrid")[0] for q in D["queries"]}
 p.terminate(); p.wait()
 
 def rerank(port, q, ids):

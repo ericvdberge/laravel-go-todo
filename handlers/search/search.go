@@ -1,12 +1,9 @@
-// Package search renders the search page. It finds candidates by text (a
-// substring match on the title), by meaning (pgvector embeddings), or both
-// (hybrid), then optionally reorders them with a cross-encoder reranker.
+// Package search renders the search page. It finds todos by text (a substring
+// match on the title), by meaning (pgvector embeddings), or both (hybrid).
 package search
 
 import (
-	"cmp"
 	"log/slog"
-	"slices"
 	"strings"
 
 	"go.laravel.com/inertia"
@@ -22,24 +19,22 @@ const (
 	modeSemantic = "semantic"
 	modeText     = "text"
 
-	// limit caps the candidates found, which are all reranked and shown.
+	// limit caps the results shown.
 	limit = 50
 )
 
 func Get(r *web.Request) *web.Response {
-	params := searchGetDto{Mode: modeHybrid, Rerank: true}
+	params := searchGetDto{Mode: modeHybrid}
 	if err := r.QueryInto(&params); err != nil {
 		return web.Fail(err)
 	}
 	terms := strings.TrimSpace(params.Q)
 
 	props := inertia.Props{
-		"q":        params.Q,
-		"mode":     params.Mode,
-		"rerank":   params.Rerank,
-		"reranked": false,
-		"results":  []models.Todo{},
-		"notices":  []string{},
+		"q":       params.Q,
+		"mode":    params.Mode,
+		"results": []models.Todo{},
+		"notices": []string{},
 	}
 	if terms == "" {
 		return inertia.Render("Search/Index", props)
@@ -55,15 +50,6 @@ func Get(r *web.Request) *web.Response {
 	}
 	if err != nil {
 		return web.Fail(err)
-	}
-
-	if reranker := services.From(r).Reranker; params.Rerank && reranker.Enabled() && len(todos) > 0 {
-		if err := rerank(r, reranker, terms, todos); err != nil {
-			slog.WarnContext(r, "reranking failed, keeping the search's order", "error", err)
-			notices = append(notices, "The reranker is unavailable right now, so results are in the search's own order.")
-		} else {
-			props["reranked"] = true
-		}
 	}
 
 	props["results"] = todos
@@ -86,27 +72,4 @@ func find(r *web.Request, terms, mode string) ([]models.Todo, error) {
 	}
 
 	return query.Get(r)
-}
-
-// rerank sorts todos in place by the reranker's score of each title for
-// terms, best first. Ties keep the search's order.
-func rerank(r *web.Request, reranker *services.Reranker, terms string, todos []models.Todo) error {
-	titles := make([]string, len(todos))
-	for i, todo := range todos {
-		titles[i] = todo.Title
-	}
-	scores, err := reranker.Rerank(r, terms, titles)
-	if err != nil {
-		return err
-	}
-
-	score := make(map[int64]float64, len(todos))
-	for i, todo := range todos {
-		score[todo.ID] = scores[i]
-	}
-	slices.SortStableFunc(todos, func(a, b models.Todo) int {
-		return cmp.Compare(score[b.ID], score[a.ID])
-	})
-
-	return nil
 }

@@ -9,10 +9,10 @@ import (
 	"go.laravel.com/config"
 )
 
-// Services holds the clients that handlers use. (The Embedder isn't here:
-// Laravel's search package calls it, so it's set in bootstrap.Options.)
+// Services holds the settings and clients that handlers use. (The Embedder
+// isn't here: Laravel's search package calls it, so it's set in
+// bootstrap.Options.)
 type Services struct {
-	Reranker *Reranker
 	// MinSimilarity is the least cosine similarity of a semantic match
 	// (SEARCH_MIN_SIMILARITY). Each embedding model spreads its scores
 	// differently: raise it when unrelated todos show up, lower it when
@@ -22,7 +22,6 @@ type Services struct {
 
 func New(env *config.Env, app *laravel.App) Services {
 	return Services{
-		Reranker:      &Reranker{URL: env.String("RERANK_URL", "")},
 		MinSimilarity: env.Value("SEARCH_MIN_SIMILARITY", 0.6, parseSimilarity),
 	}
 }

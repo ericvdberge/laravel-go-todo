@@ -1,10 +1,8 @@
 package tests
 
 import (
-	"cmp"
 	"hash/fnv"
 	"math"
-	"slices"
 	"strings"
 
 	"go.laravel.com/httpclienttest"
@@ -12,12 +10,8 @@ import (
 	"app/models"
 )
 
-// EmbeddingURL and RerankURL are where tests send embedding and rerank
-// requests; the fakes answer them.
-const (
-	EmbeddingURL = "http://embeddings.test"
-	RerankURL    = "http://reranker.test"
-)
+// EmbeddingURL is where tests send embedding requests; the fake answers them.
+const EmbeddingURL = "http://embeddings.test"
 
 // concepts stands in for a real model's sense of meaning: words in one group
 // share a dimension, so "groceries" lands close to "Buy milk".
@@ -49,38 +43,6 @@ func fakeEmbeddings() httpclienttest.Answer {
 		}
 
 		return httpclienttest.JSON(map[string]any{"data": data})
-	})
-}
-
-// fakeRerank answers POST /rerank like text-embeddings-inference: a score
-// for each text, best first, here the cosine similarity of the fake
-// embeddings of the query and the text.
-func fakeRerank() httpclienttest.Answer {
-	return httpclienttest.AnswerFunc(func(req *httpclienttest.Request) httpclienttest.Answer {
-		body, err := req.JSON[struct {
-			Query string   `json:"query"`
-			Texts []string `json:"texts"`
-		}]()
-		if err != nil {
-			return httpclienttest.Status(400)
-		}
-
-		type hit struct {
-			Index int     `json:"index"`
-			Score float64 `json:"score"`
-		}
-		query := embed(body.Query)
-		hits := make([]hit, len(body.Texts))
-		for i, text := range body.Texts {
-			var dot float64
-			for d, x := range embed(text) {
-				dot += float64(x * query[d])
-			}
-			hits[i] = hit{Index: i, Score: dot}
-		}
-		slices.SortStableFunc(hits, func(a, b hit) int { return cmp.Compare(b.Score, a.Score) })
-
-		return httpclienttest.JSON(hits)
 	})
 }
 
