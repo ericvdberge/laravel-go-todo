@@ -68,8 +68,10 @@ service: Hugging Face's text-embeddings-inference with `BAAI/bge-small-en-v1.5` 
   `go run . search:import Todo` (or `docker compose run --rm app search:import Todo`) embeds them all.
 - If the embeddings service is unreachable, or the database is SQLite (no vectors), the page says so and shows
   text matches instead.
-- Semantic matches need a cosine similarity of at least `minSimilarity` (0.6, in `handlers/search/search.go`).
-  Every model spreads its scores differently: raise it if unrelated todos show up, lower it if related ones don't.
+- Semantic matches need a cosine similarity of at least `SEARCH_MIN_SIMILARITY` (0.6). Every model spreads its
+  scores differently: raise it if unrelated todos show up, lower it if related ones don't.
+- `eval/search/` measures all this on 40 labelled todos and 31 queries with the real models. Hybrid search at 0.6
+  turned out best; no reranker improved it (small or large), so reranking is worth it only if your data differs.
 - Another embedding model must return 384 dimensions, or change `models.EmbeddingDimensions` and the migration
   (then `migrate:fresh` and `search:import Todo`).
 
