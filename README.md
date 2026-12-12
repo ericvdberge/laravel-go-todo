@@ -15,12 +15,15 @@ bootstrap/app.go                 wires routes, Inertia, SQLite driver, migration
 routes/web.go                    URL → handler
 handlers/todos/todos.go          Get/Post/Patch/Delete handlers: render the Vue page (Inertia), redirect back after changes
 handlers/todos/dtos.go           validated input (todoPostDto, todoPatchDto)
+handlers/stats/stats.go          Get: counts for the stats page
 models/todo.go                   the Todo struct + query scopes (Ordered, Completed)
 database/migrations/migrations.go  the todos table
 resources/views/app.html         root HTML template (Inertia mounts Vue here)
 resources/resources.go           embeds that template into the binary
 resources/js/app.ts              boots Vue + Inertia
-resources/js/pages/Todos/Index.vue  the page: wires composables to components
+resources/js/layouts/AppLayout.vue  persistent layout with the <Link> nav (stays mounted between pages)
+resources/js/pages/Todos/Index.vue  the todo page: wires composables to components
+resources/js/pages/Stats/Index.vue  stats page (second page, to show client-side navigation)
 resources/js/pages/Error.vue     error page (404/500)
 resources/js/components/todos/   TodoForm, TodoList, TodoItem, TodoFooter
 resources/js/composables/        useTodos (state + server actions), useTodoFilter, useInlineEdit
@@ -43,6 +46,10 @@ There is no separate JSON API: the Vue page talks to Go through Inertia (session
 | PATCH | `/todos/{todo}` | update title and/or `completed` |
 | DELETE | `/todos/{todo}` | delete |
 | DELETE | `/todos` | clear completed |
+| GET | `/stats` | stats page |
+
+The nav links are Inertia `<Link>`s: clicking one fetches the next page's props as JSON and swaps the Vue page
+in place, without a full reload. There's no client-side router; Go's routes are the only routes.
 
 ## Run locally
 
@@ -66,7 +73,8 @@ docker run -p 8000:8000 -e APP_KEY="$KEY" -v todo-data:/app/database laravel-go-
 # or: APP_KEY=$KEY docker compose up --build
 ```
 
-Three stages: Node builds the assets, Go builds a static stripped binary (`CGO_ENABLED=0 -ldflags="-s -w"`), and the
+Three stages: Node builds the assets, Go builds a static stripped binary (`CGO_ENABLED=0 -ldflags="-s -w"`) and packs it with
+[UPX](https://upx.github.io/), and the
 final image is `FROM scratch` with only the binary, `public/` and an empty `database/` folder for the SQLite file (mount a volume there). It runs as a non-root user,
 and `MIGRATE_ON_START=true` (a few lines in `main.go`) runs migrations before serving, because there's no shell.
 
@@ -74,11 +82,16 @@ and `MIGRATE_ON_START=true` (a few lines in `main.go`) runs migrations before se
 
 | | |
 | --- | --- |
-| Image, compressed (what gets pushed/pulled) | **13.6 MB** |
-| Image, on disk | 50.2 MB |
-| Go binary (stripped) | 36.4 MB |
-| Frontend assets (`public/`) | 0.24 MB |
-| Memory at idle | ~5 MiB |
+| Image, compressed (what gets pushed/pulled) | **9.8 MB** (13.6 MB without UPX) |
+| Image, on disk | **19.9 MB** (50.3 MB without UPX) |
+| Go binary (stripped → UPX) | 36.3 MB → 9.7 MB |
+| Frontend assets (`public/`) | 0.26 MB |
+| Start-up | ~0.9 s (~40 ms without UPX) |
+| Memory at idle | ~40 MiB (~7 MiB without UPX) |
+
+UPX trades RAM and start-up time for size: the packed binary unpacks itself into memory on every start, so the
+whole 36 MB is resident instead of only the pages in use. Registry layers are gzipped anyway, so the pull gets
+~30% smaller while the on-disk size drops by 60%. To skip it, remove the `upx` lines from the `Dockerfile`.
 
 Most of the binary is the framework's batteries (queues, mail, OpenTelemetry, Redis, Postgres and gRPC clients, etc.)
 plus the pure-Go SQLite engine. For comparison, a typical `php:8.x-fpm` + nginx Laravel image is a few hundred MB.

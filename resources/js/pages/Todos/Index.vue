@@ -7,7 +7,10 @@ import TodoForm from '@/components/todos/TodoForm.vue';
 import TodoList from '@/components/todos/TodoList.vue';
 import { useTodoFilter } from '@/composables/useTodoFilter';
 import { useTodos } from '@/composables/useTodos';
+import AppLayout from '@/layouts/AppLayout.vue';
 import type { Todo } from '@/types/todo';
+
+defineOptions({ layout: AppLayout });
 
 const props = defineProps<{ todos: Todo[] }>();
 
@@ -20,27 +23,23 @@ const empty = computed(() => (props.todos.length ? 'Nothing here.' : 'No todos y
 <template>
     <Head title="Todos" />
 
-    <div class="min-h-screen bg-[#FDFDFC] px-4 py-16 font-sans text-[#1b1b18]">
-        <main class="mx-auto w-full max-w-lg">
-            <header class="mb-8 flex items-baseline justify-between">
-                <h1 class="text-3xl font-semibold tracking-tight">Todos</h1>
-                <span class="text-sm text-[#706f6c]">Laravel Go · Vue · SQLite</span>
-            </header>
+    <header class="mb-8 flex items-baseline justify-between">
+        <h1 class="text-3xl font-semibold tracking-tight">Todos</h1>
+        <span class="text-sm text-[#706f6c]">Laravel Go · Vue · SQLite</span>
+    </header>
 
-            <TodoForm :form="newTodo" @submit="add" />
+    <TodoForm :form="newTodo" @submit="add" />
 
-            <section class="overflow-hidden rounded-lg border border-[#e3e3e0] bg-white shadow-sm">
-                <TodoList :todos="visible" :empty="empty" @toggle="toggle" @rename="rename" @remove="remove" />
-                <TodoFooter
-                    v-if="todos.length"
-                    v-model:filter="filter"
-                    :remaining="remaining"
-                    :completed="completed"
-                    @clear-completed="clearCompleted"
-                />
-            </section>
+    <section class="overflow-hidden rounded-lg border border-[#e3e3e0] bg-white shadow-sm">
+        <TodoList :todos="visible" :empty="empty" @toggle="toggle" @rename="rename" @remove="remove" />
+        <TodoFooter
+            v-if="todos.length"
+            v-model:filter="filter"
+            :remaining="remaining"
+            :completed="completed"
+            @clear-completed="clearCompleted"
+        />
+    </section>
 
-            <p class="mt-4 text-center text-xs text-[#a1a09a]">Double-click a todo to edit it.</p>
-        </main>
-    </div>
+    <p class="mt-4 text-center text-xs text-[#a1a09a]">Double-click a todo to edit it.</p>
 </template>
