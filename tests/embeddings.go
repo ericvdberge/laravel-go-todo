@@ -1,17 +1,16 @@
 package tests
 
 import (
+	"context"
 	"hash/fnv"
 	"math"
+	"slices"
 	"strings"
 
-	"go.laravel.com/httpclienttest"
+	"go.laravel.com/db"
 
 	"app/models"
 )
-
-// EmbeddingURL is where tests send embedding requests; the fake answers them.
-const EmbeddingURL = "http://embeddings.test"
 
 // concepts stands in for a real model's sense of meaning: words in one group
 // share a dimension, so "groceries" lands close to "Buy milk".
@@ -21,57 +20,33 @@ var concepts = [][]string{
 	{"car", "tires", "oil", "mechanic", "garage"},
 }
 
-// fakeEmbeddings answers POST /v1/embeddings like the embeddings container:
-// one normalized vector per input, from the concept of each word, or for
-// other words a dimension picked by hash, past the concepts'.
-func fakeEmbeddings() httpclienttest.Answer {
-	return httpclienttest.AnswerFunc(func(req *httpclienttest.Request) httpclienttest.Answer {
-		body, err := req.JSON[struct {
-			Input []string `json:"input"`
-		}]()
-		if err != nil {
-			return httpclienttest.Status(400)
-		}
+// fakeEmbedder embeds each word into its concept's dimension, or another word
+// into a dimension picked by hash, past the concepts'.
+type fakeEmbedder struct{}
 
-		type item struct {
-			Index     int       `json:"index"`
-			Embedding []float32 `json:"embedding"`
+func (fakeEmbedder) Embed(_ context.Context, texts []string) ([]db.Vector, error) {
+	vectors := make([]db.Vector, len(texts))
+	for i, text := range texts {
+		v := make(db.Vector, models.EmbeddingDimensions)
+		for _, word := range strings.Fields(strings.ToLower(text)) {
+			v[dimension(strings.Trim(word, ".,!?"))]++
 		}
-		data := make([]item, len(body.Input))
-		for i, text := range body.Input {
-			data[i] = item{Index: i, Embedding: embed(text)}
+		var norm float64
+		for _, x := range v {
+			norm += float64(x * x)
 		}
-
-		return httpclienttest.JSON(map[string]any{"data": data})
-	})
-}
-
-func embed(text string) []float32 {
-	v := make([]float32, models.EmbeddingDimensions)
-	for _, word := range strings.Fields(strings.ToLower(text)) {
-		v[dimension(strings.Trim(word, ".,!?"))]++
+		for j := range v {
+			v[j] /= float32(math.Sqrt(norm))
+		}
+		vectors[i] = v
 	}
 
-	var norm float64
-	for _, x := range v {
-		norm += float64(x * x)
-	}
-	if norm > 0 {
-		for i := range v {
-			v[i] /= float32(math.Sqrt(norm))
-		}
-	}
-
-	return v
+	return vectors, nil
 }
 
 func dimension(word string) int {
-	for i, group := range concepts {
-		for _, w := range group {
-			if w == word {
-				return i
-			}
-		}
+	if i := slices.IndexFunc(concepts, func(group []string) bool { return slices.Contains(group, word) }); i >= 0 {
+		return i
 	}
 	h := fnv.New32a()
 	h.Write([]byte(word))

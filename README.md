@@ -18,8 +18,7 @@ handlers/todos/dtos.go           validated input (todoPostDto, todoPatchDto)
 handlers/stats/stats.go          Get: counts for the stats page
 handlers/search/search.go        Get: the search page (text, semantic or hybrid; falls back to text)
 handlers/search/dtos.go          its query string (searchGetDto)
-services/embedder.go             calls the embedding model (OpenAI-compatible /v1/embeddings)
-services/services.go             Services, built once at startup: search settings (SEARCH_MIN_SIMILARITY)
+services/embedder.go             embeds titles and queries with the OpenAI Go SDK (any OpenAI-compatible server)
 models/todo.go                   the Todo struct, its search tags + query scopes (Ordered, Completed)
 database/migrations/migrations.go  the todos table, and its pgvector embedding column
 resources/views/app.html         root HTML template (Inertia mounts Vue here)
@@ -52,19 +51,19 @@ search service: it queries the `todos` table):
 | **Hybrid** (default) | both rankings fused (reciprocal rank fusion) | yes, and exact words still rank high |
 
 Whenever a todo's title is created or changed, Laravel embeds it through `services.Embedder` and stores the vector
-in `todos.embedding` (`vector(384)`). The embedder calls any OpenAI-compatible `/v1/embeddings` endpoint
-(`EMBEDDING_URL`, `EMBEDDING_MODEL`, optional `EMBEDDING_API_KEY`); docker compose runs one, the `embeddings`
-service: Hugging Face's text-embeddings-inference with `BAAI/bge-small-en-v1.5` (384 dimensions, ~130 MB, CPU).
+in `todos.embedding` (`vector(384)`). Laravel Go doesn't call embedding providers itself, so the embedder uses the
+official OpenAI Go SDK, which talks to any OpenAI-compatible server (`EMBEDDING_URL`, `EMBEDDING_MODEL`, optional
+`EMBEDDING_API_KEY`). Docker compose runs one, the `embeddings` service: Hugging Face's text-embeddings-inference
+with `BAAI/bge-small-en-v1.5` (384 dimensions, ~130 MB, CPU). Ollama or OpenAI itself work too.
 
 - Todos created before the embedding column existed (or while the model was down) have no embedding yet:
   `go run . search:import Todo` (or `docker compose run --rm app search:import Todo`) embeds them all.
 - If the embeddings service is unreachable, or the database is SQLite (no vectors), the page says so and shows
   text matches instead.
-- Semantic matches need a cosine similarity of at least `SEARCH_MIN_SIMILARITY` (0.6). Every model spreads its
-  scores differently: raise it if unrelated todos show up, lower it if related ones don't.
-- `eval/search/` measures all this on 40 labelled todos and 31 queries with the real models: hybrid search at 0.6
-  turned out best. It also tried cross-encoder rerankers on top, small and large; none improved the results, so
-  the app doesn't rerank.
+- Semantic matches need a cosine similarity of at least `minSimilarity` (0.6, in `handlers/search/search.go`).
+  Every model spreads its scores differently: raise it if unrelated todos show up, lower it if related ones don't.
+  Measured on 31 labelled queries with this model, 0.6 with hybrid search worked best; cross-encoder rerankers on
+  top (small and large) didn't improve the results, so the app doesn't rerank.
 - Another embedding model must return 384 dimensions, or change `models.EmbeddingDimensions` and the migration
   (then `migrate:fresh` and `search:import Todo`).
 
@@ -105,7 +104,7 @@ npm install && npm run build   # or `npm run dev` for Vite HMR + the Go server
 go run .                       # http://localhost:8000
 go test ./...                  # fast, on in-memory SQLite (semantic search tests skip)
 # the same tests on PostgreSQL + pgvector, semantic search included (the user needs CREATEDB: tests use
-# todo_test_1, todo_test_2, ...). Tests never call the real models: tests/embeddings.go fakes them.
+# todo_test_1, todo_test_2, ...). Tests never call the real model: tests/embeddings.go is a fake embedder.
 TEST_DATABASE_URL='postgres://todo:todo@127.0.0.1/todo?sslmode=disable' go test ./...
 ```
 

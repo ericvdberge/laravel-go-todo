@@ -30,7 +30,7 @@ ENV APP_ENV=production \
     SERVER_HOST=0.0.0.0 \
     SERVER_PORT=8000 \
     DATABASE_URL=postgres://todo:todo@postgres:5432/todo?sslmode=disable \
-    EMBEDDING_URL=http://embeddings \
+    EMBEDDING_URL=http://embeddings/v1 \
     SESSION_DRIVER=cookie \
     CACHE_STORE=memory \
     QUEUE_CONNECTION=sync \

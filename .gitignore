@@ -18,4 +18,3 @@
 /public/hot
 Thumbs.db
 /database/*.sqlite*
-__pycache__/

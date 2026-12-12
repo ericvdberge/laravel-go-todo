@@ -1,6 +1,8 @@
 package bootstrap
 
 import (
+	"github.com/openai/openai-go/v3"
+	"github.com/openai/openai-go/v3/option"
 	laravel "go.laravel.com"
 	"go.laravel.com/config"
 	"go.laravel.com/db"
@@ -30,12 +32,14 @@ func Options() laravel.Options {
 			m.Web.Append(inertia.Middleware{ErrorPage: "Error"}, web.MiddlewareFunc(skipEmbeddingsOnSQLite))
 		},
 		Configure: func(cfg *config.Config, env *config.Env) {
-			embedder.URL = env.String("EMBEDDING_URL", "http://127.0.0.1:8080")
+			embedder.Client = openai.NewClient(
+				option.WithBaseURL(env.String("EMBEDDING_URL", "http://127.0.0.1:8080/v1")),
+				option.WithAPIKey(env.String("EMBEDDING_API_KEY", "")),
+				option.WithMaxRetries(0), // when it's down, search falls back to text at once
+			)
 			embedder.Model = env.String("EMBEDDING_MODEL", "BAAI/bge-small-en-v1.5")
-			embedder.Key = env.String("EMBEDDING_API_KEY", "")
 		},
-		Views:    resources.Views,
-		Services: laravel.BuildServices(services.New),
+		Views: resources.Views,
 
 		// The DATABASE_URL scheme picks the driver: sqlite: or postgres://.
 		Drivers:    []db.Driver{sqlite.Driver, postgres.Driver},

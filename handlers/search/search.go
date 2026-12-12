@@ -11,7 +11,6 @@ import (
 	"go.laravel.com/web"
 
 	"app/models"
-	"app/services"
 )
 
 const (
@@ -21,6 +20,10 @@ const (
 
 	// limit caps the results shown.
 	limit = 50
+	// minSimilarity is the least cosine similarity of a semantic match. Each
+	// embedding model spreads its scores differently: raise it when unrelated
+	// todos show up, lower it when related ones are missing.
+	minSimilarity = 0.6
 )
 
 func Get(r *web.Request) *web.Response {
@@ -63,7 +66,6 @@ func Get(r *web.Request) *web.Response {
 // find returns the candidates for terms, best first, as mode ranks them.
 func find(r *web.Request, terms, mode string) ([]models.Todo, error) {
 	query := search.Query[models.Todo](terms).Limit(limit)
-	minSimilarity := services.From(r).MinSimilarity
 	switch mode {
 	case modeSemantic:
 		query = query.Semantic().MinSimilarity(minSimilarity)
