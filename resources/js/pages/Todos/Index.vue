@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Head } from '@inertiajs/vue3';
+import { Head, InfiniteScroll } from '@inertiajs/vue3';
 import { computed } from 'vue';
 
 import TodoFooter from '@/components/todos/TodoFooter.vue';
@@ -8,16 +8,16 @@ import TodoList from '@/components/todos/TodoList.vue';
 import { useTodoFilter } from '@/composables/useTodoFilter';
 import { useTodos } from '@/composables/useTodos';
 import AppLayout from '@/layouts/AppLayout.vue';
-import type { Todo } from '@/types/todo';
+import type { CursorPage, Todo, TodoCounts, TodoFilter } from '@/types/todo';
 
 defineOptions({ layout: AppLayout });
 
-const props = defineProps<{ todos: Todo[] }>();
+const props = defineProps<{ todos: CursorPage<Todo>; counts: TodoCounts; filter: TodoFilter }>();
 
-const { newTodo, remaining, completed, add, toggle, rename, remove, clearCompleted } = useTodos(() => props.todos);
-const { filter, visible } = useTodoFilter(() => props.todos);
+const { newTodo, add, toggle, rename, remove, clearCompleted } = useTodos();
+const { filter } = useTodoFilter(() => props.filter);
 
-const empty = computed(() => (props.todos.length ? 'Nothing here.' : 'No todos yet — add one above.'));
+const empty = computed(() => (props.counts.total ? 'Nothing here.' : 'No todos yet — add one above.'));
 </script>
 
 <template>
@@ -30,15 +30,23 @@ const empty = computed(() => (props.todos.length ? 'Nothing here.' : 'No todos y
 
     <TodoForm :form="newTodo" @submit="add" />
 
-    <section class="overflow-hidden rounded-lg border border-[#e3e3e0] bg-white shadow-sm">
-        <TodoList :todos="visible" :empty="empty" @toggle="toggle" @rename="rename" @remove="remove" />
+    <section class="rounded-lg border border-[#e3e3e0] bg-white shadow-sm">
         <TodoFooter
-            v-if="todos.length"
+            v-if="counts.total"
             v-model:filter="filter"
-            :remaining="remaining"
-            :completed="completed"
+            class="sticky top-0 z-10 rounded-t-lg"
+            :remaining="counts.remaining"
+            :completed="counts.completed"
             @clear-completed="clearCompleted"
         />
+        <!-- preserve-url keeps the cursor out of the address bar, so a write
+             redirects back to the first page rather than to a later one. -->
+        <InfiniteScroll data="todos" only-next preserve-url>
+            <TodoList :todos="todos.data" :empty="empty" @toggle="toggle" @rename="rename" @remove="remove" />
+            <template #loading>
+                <p class="px-4 py-3 text-center text-xs text-[#a1a09a]">Loading more todos…</p>
+            </template>
+        </InfiniteScroll>
     </section>
 
     <p class="mt-4 text-center text-xs text-[#a1a09a]">Double-click a todo to edit it.</p>

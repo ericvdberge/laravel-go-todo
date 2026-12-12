@@ -2,6 +2,7 @@ package seeders
 
 import (
 	"context"
+	"log/slog"
 	"time"
 
 	"go.laravel.com/db"
@@ -202,5 +203,12 @@ func todos(ctx context.Context) error {
 		return nil
 	}
 
-	return search.Sync(ctx, model.Query[models.Todo]().WhereIn("title", sampleTodos))
+	// The embedding model may not be up yet, such as on a first Docker start
+	// while it downloads: the todos are still seeded, and embedded later (by
+	// EMBED_ON_START, or `search:import Todo`).
+	if err := search.Sync(ctx, model.Query[models.Todo]().WhereIn("title", sampleTodos)); err != nil {
+		slog.WarnContext(ctx, "seeded the todos without embeddings", "error", err)
+	}
+
+	return nil
 }

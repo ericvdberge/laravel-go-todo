@@ -3,19 +3,22 @@ services:
     build: .
     image: laravel-go-todo
     ports:
-      - "8000:8000"
+      - "${APP_PORT:-8000}:8000"  # APP_PORT=8001 if something already uses 8000
     environment:
-      # A fixed key so `docker compose up` works out of the box (also read from .env).
-      # For anything public, set your own: docker compose run --rm --no-deps app key:generate --show
-      APP_KEY: ${APP_KEY:-base64:idFKsTzpYeIE71m/DqxT+65wa+mWy3tNzAoNHq5EwXM=}
-      APP_URL: http://localhost:8000
+      # Empty by default: the app then generates a key on first start and keeps it in the
+      # app-storage volume (APP_KEY_FILE). Set APP_KEY in the shell or .env to use your own.
+      APP_KEY: ${APP_KEY:-}
+      APP_URL: http://localhost:${APP_PORT:-8000}
       DATABASE_URL: postgres://todo:${DB_PASSWORD:-todo}@postgres:5432/todo?sslmode=disable
       EMBEDDING_URL: http://embeddings/v1
       EMBEDDING_MODEL: ${EMBEDDING_MODEL:-sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2}
+    volumes:
+      - app-storage:/app/storage
     depends_on:
       postgres:
         condition: service_healthy
-      # Not waited for: until the model is loaded, the search page falls back to text search.
+      # Not waited for: the app embeds the todos in the background once the model is up
+      # (it downloads on first start), and until then search falls back to text.
       embeddings:
         condition: service_started
 
@@ -53,5 +56,6 @@ services:
       - embeddings-models:/data
 
 volumes:
+  app-storage:
   postgres-data:
   embeddings-models:

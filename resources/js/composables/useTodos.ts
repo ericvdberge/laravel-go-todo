@@ -1,17 +1,15 @@
 import { router, useForm } from '@inertiajs/vue3';
-import { computed, toValue, type MaybeRefOrGetter } from 'vue';
 
 import type { Todo } from '@/types/todo';
 
-// Keep the list where it is and the page's local state (filter, edit field)
-// intact when the server redirects back after a write.
-const visit = { preserveScroll: true, preserveState: true } as const;
+// Keep the page's local state (edit field) and scroll position when the server
+// redirects back after a write. The todo list restarts from its first page
+// instead of merging that page into the pages already loaded, which would keep
+// deleted todos and put new ones at the bottom.
+const visit = { preserveScroll: true, preserveState: true, reset: ['todos'] };
 
-export function useTodos(todos: MaybeRefOrGetter<Todo[]>) {
+export function useTodos() {
     const newTodo = useForm({ title: '' });
-
-    const remaining = computed(() => toValue(todos).filter((todo) => !todo.completed).length);
-    const completed = computed(() => toValue(todos).length - remaining.value);
 
     function add() {
         newTodo.post('/todos', { ...visit, onSuccess: () => newTodo.reset() });
@@ -35,5 +33,5 @@ export function useTodos(todos: MaybeRefOrGetter<Todo[]>) {
         router.delete('/todos', visit);
     }
 
-    return { newTodo, remaining, completed, add, toggle, rename, remove, clearCompleted };
+    return { newTodo, add, toggle, rename, remove, clearCompleted };
 }
