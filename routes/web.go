@@ -7,6 +7,7 @@ import (
 	"go.laravel.com/routing"
 	"go.laravel.com/web"
 
+	"app/handlers/search"
 	"app/handlers/stats"
 	"app/handlers/todos"
 )
@@ -18,6 +19,7 @@ func Web(route *routing.Router, cfg *config.Config) {
 	route.Delete("/todos/{todo}", todos.Delete).Name("todos.delete")
 	route.Delete("/todos", todos.DeleteCompleted).Name("todos.delete-completed")
 
+	route.Get("/search", search.Get).Name("search.get")
 	route.Get("/stats", stats.Get).Name("stats.get")
 
 	route.Fallback(func(*web.Request) *web.Response {

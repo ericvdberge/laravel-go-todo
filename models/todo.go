@@ -6,12 +6,23 @@ import (
 	"go.laravel.com/model"
 )
 
+// EmbeddingDimensions is the size of the vectors in todos.embedding: what the
+// embedding model (EMBEDDING_MODEL, BAAI/bge-small-en-v1.5 by default) returns.
+const EmbeddingDimensions = 384
+
+// Todo is searchable by its title: as text (a case-insensitive substring
+// match), and by meaning through the embedding Laravel stores in the table's
+// embedding column whenever the title changes.
 type Todo struct {
 	ID        int64     `json:"id"`
-	Title     string    `json:"title"`
-	Completed bool      `json:"completed" db:",default"`
+	Title     string    `json:"title" search:"text"`
+	Completed bool      `json:"completed" db:",default" search:"filterable"`
 	CreatedAt time.Time `json:"created_at"`
 	UpdatedAt time.Time `json:"updated_at"`
+}
+
+func (Todo) SearchEmbeddingDimensions() int {
+	return EmbeddingDimensions
 }
 
 // Ordered lists open todos first, newest first.

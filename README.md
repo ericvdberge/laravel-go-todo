@@ -1,7 +1,7 @@
 # Laravel Go Todo
 
 A small todo app to try out **[Laravel Go](https://github.com/laravel/go)** (beta, `go.laravel.com v0.3.0`) with a
-**Vue 3 + Inertia** frontend, **PostgreSQL** (or SQLite) storage and a tiny **Docker** image.
+**Vue 3 + Inertia** frontend, **PostgreSQL + pgvector** (or SQLite) storage, text + semantic search, and a tiny **Docker** image.
 
 ![screenshot](screenshot.png)
 
@@ -16,14 +16,18 @@ routes/web.go                    URL → handler
 handlers/todos/todos.go          Get/Post/Patch/Delete handlers: render the Vue page (Inertia), redirect back after changes
 handlers/todos/dtos.go           validated input (todoPostDto, todoPatchDto)
 handlers/stats/stats.go          Get: counts for the stats page
-models/todo.go                   the Todo struct + query scopes (Ordered, Completed)
-database/migrations/migrations.go  the todos table
+handlers/search/search.go        Get: the search page (text, semantic or hybrid; falls back to text)
+handlers/search/dtos.go          its query string (searchGetDto)
+services/embedder.go             embeds titles and queries with the OpenAI Go SDK (any OpenAI-compatible server)
+models/todo.go                   the Todo struct, its search tags + query scopes (Ordered, Completed)
+database/migrations/migrations.go  the todos table, and its pgvector embedding column
 resources/views/app.html         root HTML template (Inertia mounts Vue here)
 resources/resources.go           embeds that template into the binary
 resources/js/app.ts              boots Vue + Inertia
 resources/js/layouts/AppLayout.vue  persistent layout with the <Link> nav (stays mounted between pages)
 resources/js/pages/Todos/Index.vue  the todo page: wires composables to components
 resources/js/pages/Stats/Index.vue  stats page (second page, to show client-side navigation)
+resources/js/pages/Search/Index.vue search page: search-as-you-type, mode switch, results you can tick/edit
 resources/js/pages/Error.vue     error page (404/500)
 resources/js/components/todos/   TodoForm, TodoList, TodoItem, TodoFooter
 resources/js/composables/        useTodos (state + server actions), useTodoFilter, useInlineEdit
@@ -32,8 +36,36 @@ tests/                           feature tests
 ```
 
 Compared with the official `laravel/go` skeleton this drops users/auth, the example event/listener/command/
-schedule/broadcast channel, services, seeders and factories, and the air hot-reload config. Sessions live in an
+schedule/broadcast channel, seeders and factories, and the air hot-reload config. Sessions live in an
 encrypted cookie, the cache in memory and jobs run inline, so the database holds only the `todos` table.
+
+### Search
+
+`/search` searches todo titles three ways, with Laravel Go's `search` package on its `database` engine (no
+search service: it queries the `todos` table):
+
+| Mode | How | "groceries" finds "Buy milk"? |
+| --- | --- | --- |
+| **Text** | case-insensitive substring match on the title (`search:"text"`) | no |
+| **Semantic** | cosine similarity between the query's embedding and each title's, in pgvector (HNSW index) | yes |
+| **Hybrid** (default) | both rankings fused (reciprocal rank fusion) | yes, and exact words still rank high |
+
+Whenever a todo's title is created or changed, Laravel embeds it through `services.Embedder` and stores the vector
+in `todos.embedding` (`vector(384)`). Laravel Go doesn't call embedding providers itself, so the embedder uses the
+official OpenAI Go SDK, which talks to any OpenAI-compatible server (`EMBEDDING_URL`, `EMBEDDING_MODEL`, optional
+`EMBEDDING_API_KEY`). Docker compose runs one, the `embeddings` service: Hugging Face's text-embeddings-inference
+with `BAAI/bge-small-en-v1.5` (384 dimensions, ~130 MB, CPU). Ollama or OpenAI itself work too.
+
+- Todos created before the embedding column existed (or while the model was down) have no embedding yet:
+  `go run . search:import Todo` (or `docker compose run --rm app search:import Todo`) embeds them all.
+- If the embeddings service is unreachable, or the database is SQLite (no vectors), the page says so and shows
+  text matches instead.
+- Semantic matches need a cosine similarity of at least `minSimilarity` (0.6, in `handlers/search/search.go`).
+  Every model spreads its scores differently: raise it if unrelated todos show up, lower it if related ones don't.
+  Measured on 31 labelled queries with this model, 0.6 with hybrid search worked best; cross-encoder rerankers on
+  top (small and large) didn't improve the results, so the app doesn't rerank.
+- Another embedding model must return 384 dimensions, or change `models.EmbeddingDimensions` and the migration
+  (then `migrate:fresh` and `search:import Todo`).
 
 ### SQLite or PostgreSQL
 
@@ -52,6 +84,7 @@ There is no separate JSON API: the Vue page talks to Go through Inertia (session
 | PATCH | `/todos/{todo}` | update title and/or `completed` |
 | DELETE | `/todos/{todo}` | delete |
 | DELETE | `/todos` | clear completed |
+| GET | `/search?q=…&mode=hybrid\|semantic\|text` | search page |
 | GET | `/stats` | stats page |
 
 The nav links are Inertia `<Link>`s: clicking one fetches the next page's props as JSON and swaps the Vue page
@@ -62,14 +95,16 @@ in place, without a full reload. There's no client-side router; Go's routes are 
 Needs Go 1.27+ and Node 22+.
 
 ```sh
-docker compose up -d postgres  # PostgreSQL on 127.0.0.1:5432 (or switch DATABASE_URL to SQLite in .env)
+docker compose up -d postgres embeddings  # PostgreSQL + pgvector on :5432, the embedding model on :8080
+                                          # (or switch DATABASE_URL to SQLite in .env: no semantic search)
 cp .env.example .env
 go run . key:generate
 go run . migrate
 npm install && npm run build   # or `npm run dev` for Vite HMR + the Go server
 go run .                       # http://localhost:8000
-go test ./...                  # fast, on in-memory SQLite
-# the same tests on PostgreSQL (the user needs CREATEDB: tests use todo_test_1, todo_test_2, ...)
+go test ./...                  # fast, on in-memory SQLite (semantic search tests skip)
+# the same tests on PostgreSQL + pgvector, semantic search included (the user needs CREATEDB: tests use
+# todo_test_1, todo_test_2, ...). Tests never call the real model: tests/embeddings.go is a fake embedder.
 TEST_DATABASE_URL='postgres://todo:todo@127.0.0.1/todo?sslmode=disable' go test ./...
 ```
 
@@ -79,8 +114,14 @@ TEST_DATABASE_URL='postgres://todo:todo@127.0.0.1/todo?sslmode=disable' go test 
 docker compose up --build      # http://localhost:8000
 ```
 
-That starts a `postgres:17-alpine` container (data in the `postgres-data` volume, published on 127.0.0.1:5432, or `DB_PORT`), waits for its
-healthcheck, then the app, which migrates on start. Nothing to configure: compose ships a fixed development `APP_KEY`.
+That starts a `pgvector/pgvector:pg17` container (PostgreSQL 17 with pgvector; data in the `postgres-data` volume,
+published on 127.0.0.1:5432, or `DB_PORT`), the `embeddings` container (the model is downloaded on first start into
+the `embeddings-models` volume; published on 127.0.0.1:8080, or `EMBEDDING_PORT`), waits for Postgres's
+healthcheck, then the app, which migrates on start. Until the model has loaded, search falls back to text.
+
+Upgrading from the earlier `postgres:17-alpine` setup keeps the `postgres-data` volume (same major version). If
+Postgres complains about it (e.g. a collation version warning, alpine vs. Debian), the simplest fix for dev data is
+`docker compose down -v`. Then embed the existing todos once: `docker compose run --rm app search:import Todo`. Nothing to configure: compose ships a fixed development `APP_KEY`.
 For anything public, set your own `APP_KEY` (in `.env` or the shell) and `DB_PASSWORD`:
 
 ```sh

@@ -7,6 +7,7 @@ import (
 
 	"go.laravel.com/laraveltest"
 	"go.laravel.com/model"
+	"go.laravel.com/search"
 
 	"app/models"
 	"app/tests"
@@ -65,9 +66,14 @@ func TestCompletedTodosCanBeCleared(t *testing.T) {
 	client.AssertDatabaseHas("todos", map[string]any{"title": "open"})
 }
 
+// create saves todo, embedding its title on PostgreSQL, as a request does.
 func create(t *testing.T, client *laraveltest.Client, todo *models.Todo) {
 	t.Helper()
-	if err := model.Create(client.Context(), todo); err != nil {
+	ctx := client.Context()
+	if !tests.OnPostgres() {
+		ctx = search.Muted(ctx) // SQLite can't store embeddings
+	}
+	if err := model.Create(ctx, todo); err != nil {
 		t.Fatal(err)
 	}
 }

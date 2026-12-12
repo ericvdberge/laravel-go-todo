@@ -7,3 +7,5 @@ export interface Todo {
 }
 
 export type TodoFilter = 'all' | 'active' | 'completed';
+
+export type SearchMode = 'hybrid' | 'semantic' | 'text';

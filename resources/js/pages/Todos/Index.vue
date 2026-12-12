@@ -25,7 +25,7 @@ const empty = computed(() => (props.todos.length ? 'Nothing here.' : 'No todos y
 
     <header class="mb-8 flex items-baseline justify-between">
         <h1 class="text-3xl font-semibold tracking-tight">Todos</h1>
-        <span class="text-sm text-[#706f6c]">Laravel Go · Vue · SQLite</span>
+        <span class="text-sm text-[#706f6c]">Laravel Go · Vue · PostgreSQL</span>
     </header>
 
     <TodoForm :form="newTodo" @submit="add" />
