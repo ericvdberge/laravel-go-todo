@@ -1,7 +1,7 @@
 # Laravel Go Todo
 
 A small todo app to try out **[Laravel Go](https://github.com/laravel/go)** (beta, `go.laravel.com v0.3.0`) with a
-**Vue 3 + Inertia** frontend, **SQLite** storage and a tiny **Docker** image.
+**Vue 3 + Inertia** frontend, **PostgreSQL** (or SQLite) storage and a tiny **Docker** image.
 
 ![screenshot](screenshot.png)
 
@@ -11,7 +11,7 @@ The whole app is a handful of small, hand-written files:
 
 ```
 main.go                          entry point (+ MIGRATE_ON_START for Docker)
-bootstrap/app.go                 wires routes, Inertia, SQLite driver, migrations
+bootstrap/app.go                 wires routes, Inertia, SQLite + PostgreSQL drivers, migrations
 routes/web.go                    URL → handler
 handlers/todos/todos.go          Get/Post/Patch/Delete handlers: render the Vue page (Inertia), redirect back after changes
 handlers/todos/dtos.go           validated input (todoPostDto, todoPatchDto)
@@ -33,7 +33,13 @@ tests/                           feature tests
 
 Compared with the official `laravel/go` skeleton this drops users/auth, the example event/listener/command/
 schedule/broadcast channel, services, seeders and factories, and the air hot-reload config. Sessions live in an
-encrypted cookie, the cache in memory and jobs run inline, so SQLite holds only the `todos` table.
+encrypted cookie, the cache in memory and jobs run inline, so the database holds only the `todos` table.
+
+### SQLite or PostgreSQL
+
+PostgreSQL is the default. Both drivers are compiled in and the `DATABASE_URL` scheme picks one:
+`postgres://todo:todo@127.0.0.1:5432/todo?sslmode=disable` (in `.env.example`) or `sqlite:database/database.sqlite`
+for a file with no server. The migration and queries are the same for both.
 
 ### Routes
 
@@ -56,25 +62,42 @@ in place, without a full reload. There's no client-side router; Go's routes are 
 Needs Go 1.27+ and Node 22+.
 
 ```sh
+docker compose up -d postgres  # PostgreSQL on 127.0.0.1:5432 (or switch DATABASE_URL to SQLite in .env)
 cp .env.example .env
 go run . key:generate
 go run . migrate
 npm install && npm run build   # or `npm run dev` for Vite HMR + the Go server
 go run .                       # http://localhost:8000
-go test ./...
+go test ./...                  # fast, on in-memory SQLite
+# the same tests on PostgreSQL (the user needs CREATEDB: tests use todo_test_1, todo_test_2, ...)
+TEST_DATABASE_URL='postgres://todo:todo@127.0.0.1/todo?sslmode=disable' go test ./...
 ```
 
 ## Docker
 
 ```sh
+docker compose up --build      # http://localhost:8000
+```
+
+That starts a `postgres:17-alpine` container (data in the `postgres-data` volume, published on 127.0.0.1:5432, or `DB_PORT`), waits for its
+healthcheck, then the app, which migrates on start. Nothing to configure: compose ships a fixed development `APP_KEY`.
+For anything public, set your own `APP_KEY` (in `.env` or the shell) and `DB_PASSWORD`:
+
+```sh
+APP_KEY=$(docker compose run --rm --no-deps app key:generate --show) DB_PASSWORD=... docker compose up -d
+```
+
+Without compose, the image still runs on SQLite:
+
+```sh
 docker build -t laravel-go-todo .
 KEY=$(docker run --rm laravel-go-todo key:generate --show)
-docker run -p 8000:8000 -e APP_KEY="$KEY" -v todo-data:/app/database laravel-go-todo
-# or: APP_KEY=$KEY docker compose up --build
+docker run -p 8000:8000 -e APP_KEY="$KEY" -e DATABASE_URL=sqlite:database/database.sqlite \
+  -v todo-data:/app/database laravel-go-todo
 ```
 
 Three stages: Node builds the assets, Go builds a static stripped binary (`CGO_ENABLED=0 -ldflags="-s -w"`), and the
-final image is `FROM scratch` with only the binary, `public/` and an empty `database/` folder for the SQLite file (mount a volume there). It runs as a non-root user,
+final image is `FROM scratch` with only the binary, `public/` and an empty `database/` folder for when you run it on SQLite (mount a volume there). It runs as a non-root user,
 and `MIGRATE_ON_START=true` (a few lines in `main.go`) runs migrations before serving, because there's no shell.
 
 ### How small is it?

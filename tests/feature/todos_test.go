@@ -1,6 +1,7 @@
 package feature_test
 
 import (
+	"fmt"
 	"net/url"
 	"testing"
 
@@ -34,22 +35,24 @@ func TestATodoNeedsATitle(t *testing.T) {
 
 func TestATodoCanBeCompletedAndRenamed(t *testing.T) {
 	client := tests.New(t)
-	create(t, client, &models.Todo{Title: "Old"})
+	todo := &models.Todo{Title: "Old"}
+	create(t, client, todo)
 
-	client.From("/").Patch("/todos/1", url.Values{"completed": {"true"}}).AssertRedirect("/")
+	client.From("/").Patch(path(todo), url.Values{"completed": {"true"}}).AssertRedirect("/")
 	client.AssertDatabaseHas("todos", map[string]any{"title": "Old", "completed": true})
 
-	client.From("/").Patch("/todos/1", url.Values{"title": {"New"}}).AssertRedirect("/")
+	client.From("/").Patch(path(todo), url.Values{"title": {"New"}}).AssertRedirect("/")
 	client.AssertDatabaseHas("todos", map[string]any{"title": "New", "completed": true})
 }
 
 func TestATodoCanBeDeleted(t *testing.T) {
 	client := tests.New(t)
-	create(t, client, &models.Todo{Title: "Gone soon"})
+	todo := &models.Todo{Title: "Gone soon"}
+	create(t, client, todo)
 
-	client.From("/").Delete("/todos/1").AssertRedirect("/")
+	client.From("/").Delete(path(todo)).AssertRedirect("/")
 	client.AssertDatabaseCount("todos", 0)
-	client.From("/").Delete("/todos/1").AssertNotFound()
+	client.From("/").Delete(path(todo)).AssertNotFound()
 }
 
 func TestCompletedTodosCanBeCleared(t *testing.T) {
@@ -67,4 +70,9 @@ func create(t *testing.T, client *laraveltest.Client, todo *models.Todo) {
 	if err := model.Create(client.Context(), todo); err != nil {
 		t.Fatal(err)
 	}
+}
+
+// path uses the created ID: PostgreSQL sequences don't restart between tests.
+func path(todo *models.Todo) string {
+	return fmt.Sprintf("/todos/%d", todo.ID)
 }

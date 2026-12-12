@@ -19,7 +19,9 @@ RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/app . \
  && mkdir -p /out/database \
              /out/tmp
 
-# ---- 3. Runtime: nothing but the binary, public assets and the database dir --
+# ---- 3. Runtime: nothing but the binary and public assets ------------------
+# DATABASE_URL defaults to the `postgres` service of docker-compose.yml. For SQLite
+# instead, set DATABASE_URL=sqlite:database/database.sqlite and mount /app/database.
 FROM scratch
 WORKDIR /app
 ENV APP_ENV=production \
@@ -27,7 +29,7 @@ ENV APP_ENV=production \
     LOG_CHANNEL=stderr \
     SERVER_HOST=0.0.0.0 \
     SERVER_PORT=8000 \
-    DATABASE_URL=sqlite:database/database.sqlite \
+    DATABASE_URL=postgres://todo:todo@postgres:5432/todo?sslmode=disable \
     SESSION_DRIVER=cookie \
     CACHE_STORE=memory \
     QUEUE_CONNECTION=sync \
@@ -38,6 +40,5 @@ COPY --from=app --chown=65532:65532 /out/database ./database
 COPY --from=assets /src/public ./public
 COPY --from=app /out/app ./app
 USER 65532:65532
-VOLUME ["/app/database"]
 EXPOSE 8000
 ENTRYPOINT ["/app/app"]
