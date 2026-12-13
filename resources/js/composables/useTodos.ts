@@ -27,8 +27,10 @@ type CountsDelta = Partial<TodoCounts>;
 // replaces it rather than listing it twice.
 //
 // Writes share a queue with the infinite scroll's page loads (see
-// requestQueue.ts). Each write shows its result, and works out what to send,
-// when it is sent: at once, unless the request before it is still running.
+// requestQueue.ts). Each write is an ordinary Inertia request inside
+// enqueue: the code in the callback runs when it's the request's turn (at
+// once, unless the one before it is still running), so the change it shows
+// and the data it sends start from the page as it is then.
 
 // New todos get a negative id until the server answers with the real one.
 let nextTemporaryId = -1;
@@ -59,8 +61,6 @@ function changeTodos(props: TodoProps, edit: (todos: Todo[]) => Todo[], delta: C
     return changed;
 }
 
-// find returns the page's own copy of the todo, which may be newer than the
-// one a component passed up.
 function find(props: TodoProps, id: number): Todo | undefined {
     return (props.todos?.data ?? props.results?.data ?? []).find((t) => t.id === id);
 }
@@ -71,26 +71,12 @@ export function useTodos({ reload }: { reload: Pick<VisitOptions, 'only'> | Pick
     const newTodo = useForm({ title: '' });
     const page = usePage();
 
-    function visit(
-        method: 'post' | 'patch' | 'delete',
-        url: string,
-        data: Record<string, string | boolean> | ((props: TodoProps) => Record<string, string | boolean>),
-        optimistic: (props: TodoProps) => Partial<TodoProps> | void,
-        options: Partial<Pick<VisitOptions, 'onSuccess' | 'onError'>> = {},
-    ) {
-        enqueue((done) =>
-            router.visit(url, {
-                method,
-                data: typeof data === 'function' ? data(page.props as TodoProps) : data,
-                ...reload,
-                preserveScroll: true,
-                preserveState: true,
-                optimistic: optimistic as VisitOptions['optimistic'],
-                ...options,
-                onFinish: () => done(),
-            }),
-        );
-    }
+    // The options every write shares; each passes the queue's onFinish too.
+    const defaults = { ...reload, preserveScroll: true, preserveState: true };
+
+    // current returns the todo as the page holds it now, which may be newer
+    // than the copy a component passed up.
+    const current = (todo: Todo) => find(page.props as TodoProps, todo.id) ?? todo;
 
     function add() {
         const title = newTodo.title;
@@ -99,52 +85,59 @@ export function useTodos({ reload }: { reload: Pick<VisitOptions, 'only'> | Pick
         newTodo.reset();
         newTodo.clearErrors();
 
-        visit(
-            'post',
-            '/todos',
-            { title },
-            (props) => {
-                // A blank title is for the server to refuse, with its message.
-                if (!title.trim()) return;
-                const shown = matches(draft, props.filter);
-                return changeTodos(props, (todos) => (shown ? [draft, ...todos] : todos), { total: 1, remaining: 1 });
-            },
-            {
-                // Swap the draft for the saved todo, which has its real id.
-                onSuccess: (page) => {
-                    const created = page.flash.created as Todo | undefined;
-                    if (!created) return;
-                    router.replaceProp('todos', (todos: CursorPage<Todo> | undefined) =>
-                        todos && { ...todos, data: todos.data.map((t) => (t.id === draft.id ? created : t)) },
-                    );
-                },
-                // Give the title back, unless a new one is being typed.
-                onError: (errors) => {
-                    if (!newTodo.title) newTodo.title = title;
-                    if (errors.title) newTodo.setError('title', errors.title);
-                },
-            },
+        enqueue((onFinish) =>
+            router
+                .optimistic<TodoProps>((props) => {
+                    // A blank title is for the server to refuse, with its message.
+                    if (!title.trim()) return;
+                    const shown = matches(draft, props.filter);
+                    return changeTodos(props, (todos) => (shown ? [draft, ...todos] : todos), { total: 1, remaining: 1 });
+                })
+                .post(
+                    '/todos',
+                    { title },
+                    {
+                        ...defaults,
+                        onFinish,
+                        // Swap the draft for the saved todo, which has its real id.
+                        onSuccess: (page) => {
+                            const created = page.flash.created as Todo | undefined;
+                            if (!created) return;
+                            router.replaceProp('todos', (todos: CursorPage<Todo> | undefined) =>
+                                todos && { ...todos, data: todos.data.map((t) => (t.id === draft.id ? created : t)) },
+                            );
+                        },
+                        // Give the title back, unless a new one is being typed.
+                        onError: (errors) => {
+                            if (!newTodo.title) newTodo.title = title;
+                            if (errors.title) newTodo.setError('title', errors.title);
+                        },
+                    },
+                ),
         );
     }
 
-    // toggle flips the todo as it is when the request is sent, so each click
-    // counts even when it waits behind the one before.
     function toggle(todo: Todo) {
-        const flipped = (props: TodoProps) => !(find(props, todo.id) ?? todo).completed;
-
-        visit('patch', `/todos/${todo.id}`, (props) => ({ completed: flipped(props) }), (props) => {
-            const completed = flipped(props);
+        enqueue((onFinish) => {
+            // This runs when it's the request's turn, so it flips the todo as it
+            // is then: each click counts, even one that waited behind another.
+            const completed = !current(todo).completed;
             const sign = completed ? 1 : -1;
-            return changeTodos(
-                props,
-                (todos) =>
-                    todos.flatMap((t) => {
-                        if (t.id !== todo.id) return [t];
-                        const toggled = { ...t, completed };
-                        return matches(toggled, props.filter) ? [toggled] : [];
-                    }),
-                { completed: sign, remaining: -sign },
-            );
+
+            router
+                .optimistic<TodoProps>((props) =>
+                    changeTodos(
+                        props,
+                        (todos) =>
+                            todos.flatMap((t) => {
+                                if (t.id !== todo.id) return [t];
+                                const toggled = { ...t, completed };
+                                return matches(toggled, props.filter) ? [toggled] : [];
+                            }),
+                        { completed: sign, remaining: -sign },
+                    ),
+                )
+                .patch(`/todos/${todo.id}`, { completed }, { ...defaults, onFinish });
         });
     }
 
@@ -153,30 +146,39 @@ export function useTodos({ reload }: { reload: Pick<VisitOptions, 'only'> | Pick
         if (!title) return remove(todo);
         if (title === todo.title) return;
 
-        visit('patch', `/todos/${todo.id}`, { title }, (props) =>
-            changeTodos(props, (todos) => todos.map((t) => (t.id === todo.id ? { ...t, title } : t))),
+        enqueue((onFinish) =>
+            router
+                .optimistic<TodoProps>((props) =>
+                    changeTodos(props, (todos) => todos.map((t) => (t.id === todo.id ? { ...t, title } : t))),
+                )
+                .patch(`/todos/${todo.id}`, { title }, { ...defaults, onFinish }),
         );
     }
 
     function remove(todo: Todo) {
-        visit('delete', `/todos/${todo.id}`, {}, (props) => {
-            const current = find(props, todo.id) ?? todo;
-            return changeTodos(
-                props,
-                (todos) => todos.filter((t) => t.id !== todo.id),
-                current.completed ? { total: -1, completed: -1 } : { total: -1, remaining: -1 },
-            );
+        enqueue((onFinish) => {
+            const delta = current(todo).completed ? { total: -1, completed: -1 } : { total: -1, remaining: -1 };
+
+            router
+                .optimistic<TodoProps>((props) =>
+                    changeTodos(props, (todos) => todos.filter((t) => t.id !== todo.id), delta),
+                )
+                .delete(`/todos/${todo.id}`, { ...defaults, onFinish });
         });
     }
 
     function clearCompleted() {
-        visit('delete', '/todos', {}, (props) => {
-            const completed = props.counts?.completed ?? 0;
-            return changeTodos(props, (todos) => todos.filter((t) => !t.completed), {
-                total: -completed,
-                completed: -completed,
-            });
-        });
+        enqueue((onFinish) =>
+            router
+                .optimistic<TodoProps>((props) => {
+                    const completed = props.counts?.completed ?? 0;
+                    return changeTodos(props, (todos) => todos.filter((t) => !t.completed), {
+                        total: -completed,
+                        completed: -completed,
+                    });
+                })
+                .delete('/todos', { ...defaults, onFinish }),
+        );
     }
 
     return { newTodo, add, toggle, rename, remove, clearCompleted };
