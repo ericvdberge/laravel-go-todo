@@ -2,21 +2,25 @@
 import { Head, router } from '@inertiajs/vue3';
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 
+import BufferedScroll from '@/components/BufferedScroll.vue';
 import TodoList from '@/components/todos/TodoList.vue';
 import { useTodos } from '@/composables/useTodos';
 import AppLayout from '@/layouts/AppLayout.vue';
-import type { SearchMode, Todo } from '@/types/todo';
+import type { SearchMode, SimplePage, Todo } from '@/types/todo';
 
 defineOptions({ layout: AppLayout });
 
 const props = defineProps<{
     q: string;
     mode: SearchMode;
-    results: Todo[];
+    results: SimplePage<Todo>;
     notices: string[];
 }>();
 
-const { toggle, rename, remove } = useTodos();
+// The results change at once. Reloading them would start the list again from
+// its first page, so a write asks for everything but the results (and the
+// notices, which would run the search too).
+const { toggle, rename, remove } = useTodos({ reload: { except: ['results', 'notices'] } });
 
 const q = ref(props.q);
 const mode = ref<SearchMode>(props.mode);
@@ -38,6 +42,9 @@ function search(delay: number) {
             '/search',
             { q: q.value, mode: mode.value },
             {
+                // A new search starts the results from its first page, rather than
+                // adding them to the ones already loaded.
+                reset: ['results'],
                 preserveState: true,
                 preserveScroll: true,
                 replace: true,
@@ -50,6 +57,12 @@ function search(delay: number) {
 watch(q, () => search(300));
 watch(mode, () => search(0));
 onBeforeUnmount(() => clearTimeout(timer));
+
+// Results come a page at a time, with no total: "40+" while more follow.
+const count = computed(() => {
+    const n = props.results.data.length;
+    return `${n}${props.results.next_page_url ? '+' : ''} result${n === 1 ? '' : 's'}`;
+});
 
 const empty = computed(() => (props.q.trim() ? `No todos match “${props.q.trim()}”.` : 'Type to search your todos.'));
 </script>
@@ -97,7 +110,7 @@ const empty = computed(() => (props.q.trim() ? `No todos match “${props.q.trim
         <span class="shrink-0 text-[#a1a09a]" aria-live="polite">
             <template v-if="searching">Searching…</template>
             <template v-else-if="q.trim()">
-                {{ results.length }} result{{ results.length === 1 ? '' : 's' }}
+                {{ count }}
             </template>
         </span>
     </div>
@@ -114,10 +127,17 @@ const empty = computed(() => (props.q.trim() ? `No todos match “${props.q.trim
         class="overflow-hidden rounded-lg border border-[#e3e3e0] bg-white shadow-sm transition-opacity"
         :class="{ 'opacity-60': searching }"
     >
-        <TodoList :todos="results" :empty="empty" @toggle="toggle" @rename="rename" @remove="remove" />
+        <BufferedScroll data="results" :items="results.data" :key="`${props.mode}:${props.q}`">
+            <template #default="{ items }">
+                <TodoList :todos="items" :empty="empty" @toggle="toggle" @rename="rename" @remove="remove" />
+            </template>
+            <template #loading>
+                <p class="px-4 py-3 text-center text-xs text-[#a1a09a]">Loading more results…</p>
+            </template>
+        </BufferedScroll>
     </section>
 
-    <p v-if="results.length" class="mt-4 text-center text-xs text-[#a1a09a]">
+    <p v-if="results.data.length" class="mt-4 text-center text-xs text-[#a1a09a]">
         Best match first. Double-click a todo to edit it.
     </p>
 </template>
