@@ -12,6 +12,7 @@ services:
       DATABASE_URL: postgres://todo:${DB_PASSWORD:-todo}@postgres:5432/todo?sslmode=disable
       EMBEDDING_URL: http://embeddings/v1
       EMBEDDING_MODEL: ${EMBEDDING_MODEL:-sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2}
+      TRANSCRIPTION_URL: http://transcription:8080
     volumes:
       - app-storage:/app/storage
     depends_on:
@@ -20,6 +21,9 @@ services:
       # Not waited for: the app embeds the todos in the background once the model is up
       # (it downloads on first start), and until then search falls back to text.
       embeddings:
+        condition: service_started
+      # Not waited for either: until the model is up, dictating says to try again in a minute.
+      transcription:
         condition: service_started
 
   # PostgreSQL 17 with the pgvector extension (the app's migration runs `create extension vector`).
@@ -55,7 +59,25 @@ services:
     volumes:
       - embeddings-models:/data
 
+  # Speech to text for dictating todos: whisper.cpp's server (whisper-server), built from source in
+  # docker/transcription. The page records a clip, converts it to 16 kHz mono WAV and posts it to the
+  # app's POST /transcriptions, which forwards it here. The default model, the multilingual
+  # Whisper base (8-bit quantized, ~80 MB), handles Dutch, English and ~100 other languages on the CPU,
+  # in about a second for a short clip. It's downloaded on first start into the transcription-models volume.
+  transcription:
+    build: docker/transcription
+    image: laravel-go-todo-transcription
+    environment:
+      WHISPER_MODEL: ${WHISPER_MODEL:-base-q8_0}  # small-q8_0: better Dutch, ~250 MB, 2-3x slower
+      WHISPER_THREADS: ${WHISPER_THREADS:-4}
+    # Published so `go run .` on the host can use it too (TRANSCRIPTION_URL in .env.example).
+    ports:
+      - "127.0.0.1:${TRANSCRIPTION_PORT:-8090}:8080"
+    volumes:
+      - transcription-models:/models
+
 volumes:
   app-storage:
   postgres-data:
   embeddings-models:
+  transcription-models:
