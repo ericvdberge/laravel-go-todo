@@ -1,14 +1,13 @@
 // Package transcriptions turns a dictated clip into text for a new todo, with
-// the whisper.cpp server of the `transcription` container.
+// the speech-to-text model of the `transcription` container.
 package transcriptions
 
 import (
 	"errors"
+	"net"
 	"net/http"
-	"net/url"
-	"strings"
 
-	"go.laravel.com/httpclient"
+	"github.com/openai/openai-go/v3"
 	"go.laravel.com/web"
 
 	"app/services"
@@ -26,29 +25,38 @@ func Post(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	res, err := services.From(r).Transcription.
-		Attach("file", form.Audio.Attachment()).
-		Form(url.Values{
-			"language":        {form.Language},
-			"response_format": {"json"},
-			"temperature":     {"0"},
-		}).
-		Post(r, "/inference")
+	audio, err := form.Audio.Open()
+	if err != nil {
+		return web.Fail(err)
+	}
+	defer audio.Close()
 
-	// Down, or still downloading or loading its model (503 from /inference).
-	var failed *httpclient.ConnectionError
-	var status *httpclient.StatusError
-	if errors.As(err, &failed) || (errors.As(err, &status) && status.Response.Status == http.StatusServiceUnavailable) {
+	language := form.Language
+	if language == "auto" {
+		language = "" // the model detects it
+	}
+
+	text, err := services.From(r).Transcriber.Transcribe(r, audio, language)
+	if unavailable(err) {
 		return web.Abortf(http.StatusServiceUnavailable, "Transcription isn't available yet. Try again in a minute.")
 	}
 	if err != nil {
 		return web.Fail(err)
 	}
 
-	result, err := res.JSON[transcription]()
-	if err != nil {
-		return web.Fail(err)
+	return web.JSON(transcription{Text: text})
+}
+
+// unavailable reports whether the transcription service is down, or up but
+// without its model yet: on a first start, speaches is still downloading it
+// and answers 404 for a model it doesn't have.
+func unavailable(err error) bool {
+	var apiErr *openai.Error
+	if errors.As(err, &apiErr) {
+		return apiErr.StatusCode == http.StatusNotFound || apiErr.StatusCode == http.StatusServiceUnavailable
 	}
 
-	return web.JSON(transcription{Text: strings.TrimSpace(result.Text)})
+	var netErr net.Error // no answer at all: down, or not started yet
+
+	return errors.As(err, &netErr)
 }

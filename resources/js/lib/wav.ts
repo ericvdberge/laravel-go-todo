@@ -1,7 +1,7 @@
 // Whisper works on 16 kHz mono audio. Converting in the browser keeps uploads
-// small (32 kB a second) and means the whisper.cpp server needs no ffmpeg to
-// read whatever MediaRecorder produced (WebM/Opus in Chrome and Firefox, MP4
-// in Safari).
+// small (32 kB a second), and sends every transcriptions API the same format,
+// whatever MediaRecorder produced (WebM/Opus in Chrome and Firefox, MP4 in
+// Safari).
 const SAMPLE_RATE = 16000;
 
 // toWav decodes a recording and returns it as 16 kHz mono 16-bit PCM WAV.

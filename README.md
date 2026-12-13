@@ -17,9 +17,9 @@ docker compose up -d --build
 
 Open **http://localhost:8000**.
 
-The first start takes a few minutes, while the embedding model (~470 MB) downloads. Until it's ready, search uses
-plain text matching. Tables, sample todos and the app key are created automatically. The first `--build` also
-compiles the speech-to-text server (about a minute).
+The first start takes a few minutes, while the embedding model (~470 MB) and the speech-to-text model (~145 MB)
+download. Until they're ready, search uses plain text matching and dictating says to try again in a minute. Tables,
+sample todos and the app key are created automatically.
 
 - Stop: `docker compose down` · delete all data too: `docker compose down -v`
 - Port in use? `APP_PORT=8001`, `DB_PORT=5433`, `EMBEDDING_PORT=8081` or `TRANSCRIPTION_PORT=8091` before
@@ -31,11 +31,13 @@ Click the microphone next to the new-todo field, say the todo, and click again. 
 correct it before you add it. Pick the language next to the button (NL, EN or Auto). Naming it works better than Auto
 for a clip of a few words.
 
-Speech is turned into text by [whisper.cpp](https://github.com/ggml-org/whisper.cpp) in its own container
-(`transcription`, built from `docker/transcription`), so no audio leaves your machine. It uses the multilingual Whisper
-base model (~80 MB, downloaded on first start), which takes about a second for a short clip on a CPU.
+Speech is turned into text in its own container, like the embeddings: the multilingual Whisper base model
+(`Systran/faster-whisper-base`, ~145 MB, about a second for a short clip on a CPU) behind
+[speaches](https://github.com/speaches-ai/speaches), an OpenAI-compatible API. No audio leaves your machine.
 
-- Better Dutch: `WHISPER_MODEL=small-q8_0 docker compose up -d` (~250 MB, 2–3× slower).
+- Better Dutch: `TRANSCRIPTION_MODEL=Systran/faster-whisper-small docker compose up -d` (~480 MB, 2–3× slower).
+- OpenAI instead of the container: set `TRANSCRIPTION_URL`, `TRANSCRIPTION_MODEL=whisper-1` and
+  `TRANSCRIPTION_API_KEY` (see `.env.example`).
 - The browser only allows the microphone on `localhost` or over HTTPS, not on a plain `http://` LAN address.
 
 ## Image size

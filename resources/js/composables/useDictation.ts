@@ -17,7 +17,7 @@ function startingLanguage(): DictationLanguage {
 }
 
 // useDictation records from the microphone, sends the clip to POST
-// /transcriptions (the whisper.cpp container) and hands the text to onText.
+// /transcriptions (the `transcription` container) and hands the text to onText.
 // Click once to start, again to stop.
 export function useDictation(onText: (text: string) => void) {
     const state = ref<DictationState>('idle');

@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/openai/openai-go/v3"
 	laravel "go.laravel.com"
 	"go.laravel.com/console"
 	"go.laravel.com/crypt"
@@ -20,6 +21,7 @@ import (
 
 	"app/bootstrap"
 	"app/models"
+	"app/services"
 )
 
 // keyLine matches a .env line that sets a non-empty APP_KEY.
@@ -116,6 +118,37 @@ func embedInBackground() {
 			}
 			if attempt%12 == 0 { // every minute or so, not every try
 				slog.Warn("todos aren't embedded yet; retrying until the embedding model is up", "error", err)
+			}
+			time.Sleep(5 * time.Second)
+		}
+	}()
+}
+
+// installTranscriptionModelInBackground has the `transcription` container
+// (speaches) download its speech-to-text model, which it only does when asked.
+// The container may still be starting (or the download may fail), so it
+// retries until it succeeds; it's quick when the model is already there.
+func installTranscriptionModelInBackground() {
+	if os.Getenv("INSTALL_TRANSCRIPTION_MODEL_ON_START") != "true" {
+		return
+	}
+
+	go func() {
+		for attempt := 0; ; attempt++ {
+			var apiErr *openai.Error
+			err := withApp(func(ctx context.Context, _ *laravel.App) error {
+				return services.From(ctx).Transcriber.Install(ctx)
+			})
+			switch {
+			case err == nil:
+				return
+			case errors.As(err, &apiErr) && apiErr.StatusCode < 500:
+				// It answered, but won't: an unknown model, or OpenAI, which needs no install.
+				slog.Warn("the transcription model can't be installed", "model", os.Getenv("TRANSCRIPTION_MODEL"), "error", err)
+				return
+			}
+			if attempt%12 == 0 {
+				slog.Warn("the transcription model isn't installed yet; retrying until the transcription service is up", "error", err)
 			}
 			time.Sleep(5 * time.Second)
 		}

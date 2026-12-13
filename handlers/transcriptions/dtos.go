@@ -11,7 +11,7 @@ import (
 var languages = []string{"auto", "nl", "en"}
 
 // transcriptionPostDto is a dictated clip: 16 kHz mono WAV, recorded and
-// encoded by the page, so the whisper.cpp server needs no ffmpeg.
+// converted by the page.
 type transcriptionPostDto struct {
 	Audio    *web.Upload `json:"audio"`
 	Language string      `json:"language"`

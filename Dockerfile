@@ -32,13 +32,14 @@ ENV APP_ENV=production \
     SERVER_PORT=8000 \
     DATABASE_URL=postgres://todo:todo@postgres:5432/todo?sslmode=disable \
     EMBEDDING_URL=http://embeddings/v1 \
-    TRANSCRIPTION_URL=http://transcription:8080 \
+    TRANSCRIPTION_URL=http://transcription:8000/v1 \
     SESSION_DRIVER=cookie \
     CACHE_STORE=memory \
     QUEUE_CONNECTION=sync \
     MIGRATE_ON_START=true \
     SEED_ON_START=true \
     EMBED_ON_START=true \
+    INSTALL_TRANSCRIPTION_MODEL_ON_START=true \
     APP_KEY_FILE=/app/storage/app_key \
     TMPDIR=/tmp
 COPY --from=app --chown=65532:65532 --chmod=1777 /out/tmp /tmp
