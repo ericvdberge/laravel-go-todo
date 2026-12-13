@@ -2,7 +2,7 @@
 import { InfiniteScroll } from '@inertiajs/vue3';
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from 'vue';
 
-import { enqueue } from '@/lib/requestQueue';
+import { enqueue, type QueuedRequest } from '@/lib/requestQueue';
 
 // BufferedScroll is an infinite scroll that stays a page ahead of the
 // visitor. It shows `pageSize` items and holds the next page already loaded:
@@ -39,7 +39,7 @@ defineSlots<{
 }>();
 
 interface ScrollHandle {
-    fetchNext(options?: { onFinish?: () => void }): void;
+    fetchNext(options?: Partial<QueuedRequest>): void;
     hasNext(): boolean;
 }
 
@@ -73,14 +73,16 @@ function prefetch() {
     if (fetching.value || props.items.length - shown.value >= props.pageSize || !scroll.value?.hasNext()) return;
 
     fetching.value = true;
-    enqueue((done) => {
-        const finish = () => {
+    enqueue((request) => {
+        const onFinish = () => {
             fetching.value = false;
-            done();
+            request.onFinish();
         };
         // Unmounted while waiting in the queue, or nothing left to load.
-        if (!scroll.value?.hasNext()) return finish();
-        scroll.value.fetchNext({ onFinish: finish });
+        if (!scroll.value?.hasNext()) return onFinish();
+        // A cancelled fetch (it timed out) leaves the page to load; the next
+        // fill asks for it again.
+        scroll.value.fetchNext({ ...request, onFinish });
     });
 }
 

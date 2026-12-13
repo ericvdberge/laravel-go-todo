@@ -71,7 +71,7 @@ export function useTodos({ reload }: { reload: Pick<VisitOptions, 'only'> | Pick
     const newTodo = useForm({ title: '' });
     const page = usePage();
 
-    // The options every write shares; each passes the queue's onFinish too.
+    // The options every write shares, with the queue's own (see requestQueue.ts).
     const defaults = { ...reload, preserveScroll: true, preserveState: true };
 
     // current returns the todo as the page holds it now, which may be newer
@@ -85,7 +85,7 @@ export function useTodos({ reload }: { reload: Pick<VisitOptions, 'only'> | Pick
         newTodo.reset();
         newTodo.clearErrors();
 
-        enqueue((onFinish) =>
+        enqueue((request) =>
             router
                 .optimistic<TodoProps>((props) => {
                     // A blank title is for the server to refuse, with its message.
@@ -98,7 +98,7 @@ export function useTodos({ reload }: { reload: Pick<VisitOptions, 'only'> | Pick
                     { title },
                     {
                         ...defaults,
-                        onFinish,
+                        ...request,
                         // Swap the draft for the saved todo, which has its real id.
                         onSuccess: (page) => {
                             const created = page.flash.created as Todo | undefined;
@@ -118,7 +118,7 @@ export function useTodos({ reload }: { reload: Pick<VisitOptions, 'only'> | Pick
     }
 
     function toggle(todo: Todo) {
-        enqueue((onFinish) => {
+        enqueue((request) => {
             // This runs when it's the request's turn, so it flips the todo as it
             // is then: each click counts, even one that waited behind another.
             const completed = !current(todo).completed;
@@ -137,7 +137,7 @@ export function useTodos({ reload }: { reload: Pick<VisitOptions, 'only'> | Pick
                         { completed: sign, remaining: -sign },
                     ),
                 )
-                .patch(`/todos/${todo.id}`, { completed }, { ...defaults, onFinish });
+                .patch(`/todos/${todo.id}`, { completed }, { ...defaults, ...request });
         });
     }
 
@@ -146,29 +146,29 @@ export function useTodos({ reload }: { reload: Pick<VisitOptions, 'only'> | Pick
         if (!title) return remove(todo);
         if (title === todo.title) return;
 
-        enqueue((onFinish) =>
+        enqueue((request) =>
             router
                 .optimistic<TodoProps>((props) =>
                     changeTodos(props, (todos) => todos.map((t) => (t.id === todo.id ? { ...t, title } : t))),
                 )
-                .patch(`/todos/${todo.id}`, { title }, { ...defaults, onFinish }),
+                .patch(`/todos/${todo.id}`, { title }, { ...defaults, ...request }),
         );
     }
 
     function remove(todo: Todo) {
-        enqueue((onFinish) => {
+        enqueue((request) => {
             const delta = current(todo).completed ? { total: -1, completed: -1 } : { total: -1, remaining: -1 };
 
             router
                 .optimistic<TodoProps>((props) =>
                     changeTodos(props, (todos) => todos.filter((t) => t.id !== todo.id), delta),
                 )
-                .delete(`/todos/${todo.id}`, { ...defaults, onFinish });
+                .delete(`/todos/${todo.id}`, { ...defaults, ...request });
         });
     }
 
     function clearCompleted() {
-        enqueue((onFinish) =>
+        enqueue((request) =>
             router
                 .optimistic<TodoProps>((props) => {
                     const completed = props.counts?.completed ?? 0;
@@ -177,7 +177,7 @@ export function useTodos({ reload }: { reload: Pick<VisitOptions, 'only'> | Pick
                         completed: -completed,
                     });
                 })
-                .delete('/todos', { ...defaults, onFinish }),
+                .delete('/todos', { ...defaults, ...request }),
         );
     }
 
