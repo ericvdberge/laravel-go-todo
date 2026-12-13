@@ -68,8 +68,13 @@ func TestTheFilterNarrowsTheTodosButNotTheCounts(t *testing.T) {
 func TestATodoCanBeCreatedFromTheWebForm(t *testing.T) {
 	client := tests.New(t)
 
-	client.From("/").Post("/todos", url.Values{"title": {"Buy milk"}}).AssertRedirect("/")
-	client.AssertDatabaseHas("todos", map[string]any{"title": "Buy milk", "completed": false})
+	// The page showed the todo before the server answered; the flash on the
+	// page the redirect leads to gives it its id.
+	created := client.From("/").Post("/todos", url.Values{"title": {"Buy milk"}}).
+		AssertRedirect("/").
+		AssertFlash("created.title", "Buy milk").
+		Flash[models.Todo]("created")
+	client.AssertDatabaseHas("todos", map[string]any{"id": created.ID, "title": "Buy milk", "completed": false})
 }
 
 func TestATodoNeedsATitle(t *testing.T) {

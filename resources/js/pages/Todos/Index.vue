@@ -14,7 +14,8 @@ defineOptions({ layout: AppLayout });
 
 const props = defineProps<{ todos: CursorPage<Todo>; counts: TodoCounts; filter: TodoFilter }>();
 
-const { newTodo, add, toggle, rename, remove, clearCompleted } = useTodos();
+// The list changes at once; the server is asked only for the counts.
+const { newTodo, add, toggle, rename, remove, clearCompleted } = useTodos({ reload: ['counts'] });
 const { filter } = useTodoFilter(() => props.filter);
 
 const empty = computed(() => (props.counts.total ? 'Nothing here.' : 'No todos yet — add one above.'));

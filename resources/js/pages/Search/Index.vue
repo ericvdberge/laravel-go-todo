@@ -16,7 +16,8 @@ const props = defineProps<{
     notices: string[];
 }>();
 
-const { toggle, rename, remove } = useTodos();
+// The results change at once, then reload: a renamed todo may no longer match.
+const { toggle, rename, remove } = useTodos({ reload: ['results'] });
 
 const q = ref(props.q);
 const mode = ref<SearchMode>(props.mode);
