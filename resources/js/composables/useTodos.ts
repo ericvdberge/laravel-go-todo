@@ -1,14 +1,15 @@
 import { router, useForm, usePage } from '@inertiajs/vue3';
 
-import type { CursorPage, Todo, TodoCounts, TodoFilter } from '@/types/todo';
+import { enqueue } from '@/lib/requestQueue';
+import type { CursorPage, SimplePage, Todo, TodoCounts, TodoFilter } from '@/types/todo';
 
 type VisitOptions = NonNullable<Parameters<typeof router.visit>[1]>;
 
-// The props of a page that lists todos: the todo page has `todos` (a cursor
-// page), `counts` and `filter`; the search page has `results`.
+// The props of a page that lists todos: the todo page has `todos`, `counts`
+// and `filter`; the search page has `results`. Both lists are scroll props.
 interface TodoProps {
     todos?: CursorPage<Todo>;
-    results?: Todo[];
+    results?: SimplePage<Todo>;
     counts?: TodoCounts;
     filter?: TodoFilter;
 }
@@ -17,24 +18,17 @@ interface TodoProps {
 type CountsDelta = Partial<TodoCounts>;
 
 // Every write shows its result at once and asks the server only for the props
-// it can't work out itself (the todo page's counts, the search page's
-// results). If the server refuses the write, Inertia puts the props back.
+// it can't work out itself (the todo page's counts). If the server refuses
+// the write, Inertia puts the props back.
 //
 // The list keeps the pages already loaded, so a todo ticked in the "all" view
 // stays where it is rather than jumping to its place in the order; the server
 // sends the list with MatchOn("data.id"), so a later page that holds it again
 // replaces it rather than listing it twice.
 //
-// Writes go to the server one at a time, in the order they were made:
-// requests sent together may be handled in any order, and ticking a todo
-// twice in a row could then leave it ticked. Each write shows its result, and
-// works out what to send, when it is sent: at once, unless the one before it
-// is still running.
-let queue: Promise<void> = Promise.resolve();
-
-function enqueue(send: (done: () => void) => void) {
-    queue = queue.then(() => new Promise<void>((resolve) => send(resolve)));
-}
+// Writes share a queue with the infinite scroll's page loads (see
+// requestQueue.ts). Each write shows its result, and works out what to send,
+// when it is sent: at once, unless the request before it is still running.
 
 // New todos get a negative id until the server answers with the real one.
 let nextTemporaryId = -1;
@@ -52,7 +46,7 @@ function matches(todo: Todo, filter: TodoFilter = 'all'): boolean {
 function changeTodos(props: TodoProps, edit: (todos: Todo[]) => Todo[], delta: CountsDelta = {}): Partial<TodoProps> {
     const changed: Partial<TodoProps> = {};
     if (props.todos) changed.todos = { ...props.todos, data: edit(props.todos.data) };
-    if (props.results) changed.results = edit(props.results);
+    if (props.results) changed.results = { ...props.results, data: edit(props.results.data) };
     if (props.counts) {
         const c = props.counts;
         changed.counts = {
@@ -68,10 +62,12 @@ function changeTodos(props: TodoProps, edit: (todos: Todo[]) => Todo[], delta: C
 // find returns the page's own copy of the todo, which may be newer than the
 // one a component passed up.
 function find(props: TodoProps, id: number): Todo | undefined {
-    return (props.todos?.data ?? props.results ?? []).find((t) => t.id === id);
+    return (props.todos?.data ?? props.results?.data ?? []).find((t) => t.id === id);
 }
 
-export function useTodos({ reload }: { reload: string[] }) {
+// reload names the props to ask the server for after a write: `only` those,
+// or all `except` those.
+export function useTodos({ reload }: { reload: Pick<VisitOptions, 'only'> | Pick<VisitOptions, 'except'> }) {
     const newTodo = useForm({ title: '' });
     const page = usePage();
 
@@ -86,7 +82,7 @@ export function useTodos({ reload }: { reload: string[] }) {
             router.visit(url, {
                 method,
                 data: typeof data === 'function' ? data(page.props as TodoProps) : data,
-                only: reload,
+                ...reload,
                 preserveScroll: true,
                 preserveState: true,
                 optimistic: optimistic as VisitOptions['optimistic'],

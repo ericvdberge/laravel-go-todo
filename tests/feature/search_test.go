@@ -1,10 +1,12 @@
 package feature_test
 
 import (
+	"fmt"
 	"net/url"
 	"testing"
 
 	"go.laravel.com/laraveltest"
+	"go.laravel.com/webtest"
 
 	"app/models"
 	"app/tests"
@@ -20,7 +22,7 @@ func seedSearch(t *testing.T, client *laraveltest.Client) {
 // find gets the search page and returns the titles it found, best first.
 func find(client *laraveltest.Client, query string) []string {
 	var titles []string
-	for _, todo := range client.Get("/search?" + query).AssertOK().Prop[[]models.Todo]("results") {
+	for _, todo := range client.Get("/search?" + query).AssertOK().Prop[[]models.Todo]("results.data") {
 		titles = append(titles, todo.Title)
 	}
 
@@ -35,7 +37,32 @@ func TestTheSearchPageRendersEmpty(t *testing.T) {
 		AssertInertia("Search/Index").
 		AssertProp("q", "").
 		AssertProp("mode", "hybrid").
-		AssertProp("results", []any{})
+		AssertProp("results.data", []any{}).
+		AssertProp("results.next_page_url", nil)
+}
+
+func TestSearchResultsArePagedForInfiniteScroll(t *testing.T) {
+	client := tests.New(t)
+	for i := 1; i <= 25; i++ {
+		create(t, client, &models.Todo{Title: fmt.Sprintf("errand %d", i)})
+	}
+
+	next := client.Get("/search?q=errand&mode=text").AssertOK().
+		AssertProp("notices", []string{}).
+		Prop[string]("results.next_page_url")
+	if got := len(find(client, "q=errand&mode=text")); got != 20 {
+		t.Fatalf("the first page holds %d results, want 20", got)
+	}
+
+	page, err := url.Parse(next)
+	if err != nil {
+		t.Fatal(err)
+	}
+	client.Get(page.RequestURI()).AssertOK().
+		AssertProp("results.next_page_url", nil).
+		AssertInertiaMatches(func(props *webtest.JSON) {
+			props.Count("results.data", 5).Etc()
+		})
 }
 
 func TestTextSearchMatchesPartOfTheTitle(t *testing.T) {
