@@ -10,6 +10,7 @@ import (
 	"app/handlers/search"
 	"app/handlers/stats"
 	"app/handlers/todos"
+	"app/handlers/transcriptions"
 )
 
 func Web(route *routing.Router, cfg *config.Config) {
@@ -21,6 +22,8 @@ func Web(route *routing.Router, cfg *config.Config) {
 
 	route.Get("/search", search.Get).Name("search.get")
 	route.Get("/stats", stats.Get).Name("stats.get")
+
+	route.Post("/transcriptions", transcriptions.Post).Name("transcriptions.post")
 
 	route.Fallback(func(*web.Request) *web.Response {
 		return web.Abort(http.StatusNotFound)

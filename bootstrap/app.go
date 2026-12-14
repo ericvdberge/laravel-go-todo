@@ -40,7 +40,8 @@ func Options() laravel.Options {
 			)
 			embedder.Model = env.String("EMBEDDING_MODEL", "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2")
 		},
-		Views: resources.Views,
+		Services: laravel.BuildServices(services.New),
+		Views:    resources.Views,
 
 		// The DATABASE_URL scheme picks the driver: sqlite: or postgres://.
 		Drivers:    []db.Driver{sqlite.Driver, postgres.Driver},
