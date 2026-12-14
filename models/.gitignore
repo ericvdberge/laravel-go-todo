@@ -1,0 +1,4 @@
+# The models are downloaded by download.sh, not committed (~3 GB).
+*
+!.gitignore
+!download.sh

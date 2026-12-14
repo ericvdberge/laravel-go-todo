@@ -19,13 +19,9 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
-      # Not waited for: the app embeds the todos in the background once the model is up
-      # (it downloads on first start), and until then search falls back to text.
-      embeddings:
-        condition: service_started
-      # Not waited for either: until it has downloaded its model, dictating says to try again in a minute.
-      transcription:
-        condition: service_started
+    # Not on `embeddings` or `transcription`, which wait for their models to download on a first
+    # start: the app comes up at once. It embeds the todos in the background once the embeddings are
+    # up, and until then search falls back to text; dictating says to try again in a minute.
 
   # PostgreSQL 17 with the pgvector extension (the app's migration runs `create extension vector`).
   postgres:
@@ -45,48 +41,61 @@ services:
       timeout: 5s
       retries: 15
 
+  # Downloads the embedding and speech-to-text models into ./models, on the first `docker compose up`
+  # only (see models/download.sh). The two model servers below load them from there and never go
+  # online, so after that the app runs offline. Copy ./models to another machine to skip the download.
+  models:
+    image: ghcr.io/speaches-ai/speaches:0.9.0-rc.3-cpu  # for its `hf` (Hugging Face) command line tool
+    user: root  # to write to ./models, whoever owns it
+    entrypoint: ["sh", "/models/download.sh"]
+    environment:
+      EMBEDDING_MODEL: ${EMBEDDING_MODEL:-sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2}
+      TRANSCRIPTION_MODEL: ${TRANSCRIPTION_MODEL:-istupakov/parakeet-tdt-0.6b-v3-onnx}
+      HF_HUB_DISABLE_TELEMETRY: "1"
+    volumes:
+      - ./models:/models
+
   # A small multilingual embedding model (sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2: 384 dimensions,
   # ~470 MB, CPU only, 50+ languages including Dutch, no query/passage prefixes) behind
   # Hugging Face's text-embeddings-inference, which serves an OpenAI-compatible POST /v1/embeddings.
-  # The model is downloaded on first start and kept in the embeddings-models volume.
   # Another model must also return 384 dimensions, or change models.EmbeddingDimensions + migrate fresh.
   embeddings:
     image: ghcr.io/huggingface/text-embeddings-inference:cpu-1.8
-    # Laravel embeds in batches of 100 (search:import, search.Sync); TEI accepts 32 a request by default.
-    command: ["--model-id", "${EMBEDDING_MODEL:-sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2}", "--max-client-batch-size", "128"]
+    # The model from ./models/embeddings. Laravel embeds in batches of 100 (search:import,
+    # search.Sync); TEI accepts 32 a request by default.
+    command: ["--model-id", "/models/${EMBEDDING_MODEL:-sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2}", "--max-client-batch-size", "128"]
+    environment:
+      HF_HUB_OFFLINE: "1"
     # Published so `go run .` on the host can use it too (EMBEDDING_URL in .env.example).
     ports:
       - "127.0.0.1:${EMBEDDING_PORT:-8080}:80"
     volumes:
-      - embeddings-models:/data
+      - ./models/embeddings:/models:ro
+    depends_on:
+      models:
+        condition: service_completed_successfully
 
   # Speech to text for dictating todos: NVIDIA's Parakeet TDT 0.6B v3 (25 European languages including
   # Dutch, CPU only, about a third of a second for a short clip) behind speaches, which serves an
   # OpenAI-compatible POST /v1/audio/transcriptions. speaches 0.9 is still a release candidate; it's the
-  # first version that runs Parakeet. The model (~2.4 GB) is downloaded on first start, before speaches
-  # listens, and kept in the transcription-models volume.
+  # first version that runs Parakeet. It finds the model (~2.4 GB) in ./models/hub, a Hugging Face cache.
+  # No PRELOAD_MODELS: speaches looks those up online, and exits when it's offline.
   transcription:
     image: ghcr.io/speaches-ai/speaches:0.9.0-rc.3-cpu
-    # speaches' own download (PRELOAD_MODELS) leaves out Parakeet's weights (encoder-model.onnx.data),
-    # which the first transcription would then fetch: 2.3 GB while the user waits. So download the whole
-    # model first (but the int8 copies, which speaches doesn't use).
-    command: ["sh", "-c", "hf download \"$$MODEL\" --exclude '*.int8.onnx' --quiet && exec uvicorn --factory speaches.main:create_app"]
     environment:
-      MODEL: ${TRANSCRIPTION_MODEL:-istupakov/parakeet-tdt-0.6b-v3-onnx}
-      PRELOAD_MODELS: '["${TRANSCRIPTION_MODEL:-istupakov/parakeet-tdt-0.6b-v3-onnx}"]'
+      HF_HUB_OFFLINE: "1"
       ENABLE_UI: "false"
       LOG_LEVEL: info
       STT_MODEL_TTL: "-1"  # keep the model loaded, so the first clip after a pause isn't slower
-    # speaches exits when it can't download the model (offline, say): try again.
-    restart: unless-stopped
     # Published so `go run .` on the host can use it too (TRANSCRIPTION_URL in .env.example).
     ports:
       - "127.0.0.1:${TRANSCRIPTION_PORT:-8090}:8000"
     volumes:
-      - transcription-models:/home/ubuntu/.cache/huggingface/hub
+      - ./models/hub:/home/ubuntu/.cache/huggingface/hub
+    depends_on:
+      models:
+        condition: service_completed_successfully
 
 volumes:
   app-storage:
   postgres-data:
-  embeddings-models:
-  transcription-models:

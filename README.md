@@ -18,10 +18,13 @@ docker compose up -d --build
 Open **http://localhost:8000**.
 
 The first start takes a few minutes, while the embedding model (~470 MB) and the speech-to-text model (~2.4 GB)
-download. Until they're ready, search uses plain text matching and dictating says to try again in a minute. Tables,
-sample todos and the app key are created automatically.
+download into `models/`. Until they're ready, search uses plain text matching and dictating says to try again in a
+minute. Tables, sample todos and the app key are created automatically.
 
-- Stop: `docker compose down` · delete all data too: `docker compose down -v`
+After that, the models run offline: they load from `models/` and the model servers never go online. To set up another
+machine without downloading, copy the `models/` folder into its clone (it's not in git: ~3 GB).
+
+- Stop: `docker compose down` · delete all data too: `docker compose down -v` (the models stay in `models/`)
 - Port in use? `APP_PORT=8001`, `DB_PORT=5433`, `EMBEDDING_PORT=8081` or `TRANSCRIPTION_PORT=8091` before
   `docker compose up`.
 
@@ -42,7 +45,7 @@ real recorded speech, in about 0.3 s a phrase. Whisper base, which it replaced, 
 large-v3-turbo got 86% and 92%, but took 3.6 s.
 
 - Any [speaches model](https://speaches.ai) works: `TRANSCRIPTION_MODEL=deepdml/faster-whisper-large-v3-turbo-ct2`
-  for Whisper large-v3-turbo, say.
+  for Whisper large-v3-turbo, say. A new model is downloaded into `models/` on the next `docker compose up`.
 - OpenAI instead of the container: set `TRANSCRIPTION_URL`, `TRANSCRIPTION_MODEL=whisper-1` and
   `TRANSCRIPTION_API_KEY` (see `.env.example`).
 - The browser only allows the microphone on `localhost` or over HTTPS, not on a plain `http://` LAN address.

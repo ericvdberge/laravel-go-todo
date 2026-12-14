@@ -6,3 +6,5 @@ public/hot
 database/*.sqlite*
 /app
 *.png
+# Downloaded models (~3 GB): mounted into their containers, not part of the app image
+models
