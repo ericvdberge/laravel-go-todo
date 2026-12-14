@@ -17,7 +17,7 @@ docker compose up -d --build
 
 Open **http://localhost:8000**.
 
-The first start takes a few minutes, while the embedding model (~470 MB) and the speech-to-text model (~145 MB)
+The first start takes a few minutes, while the embedding model (~470 MB) and the speech-to-text model (~2.4 GB)
 download. Until they're ready, search uses plain text matching and dictating says to try again in a minute. Tables,
 sample todos and the app key are created automatically.
 
@@ -28,14 +28,19 @@ sample todos and the app key are created automatically.
 ## Dictating todos
 
 Click the microphone next to the new-todo field, say the todo, and click again. The text lands in the field, so you can
-correct it before you add it. Pick the language next to the button (NL, EN or Auto). Naming it works better than Auto
-for a clip of a few words.
+correct it before you add it. Dutch, English and 23 other European languages are recognised without picking one.
 
-Speech is turned into text in its own container, like the embeddings: the multilingual Whisper base model
-(`Systran/faster-whisper-base`, ~145 MB, about a second for a short clip on a CPU) behind
+Speech is turned into text in its own container, like the embeddings: NVIDIA's
+[Parakeet TDT 0.6B v3](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3) (as
+[ONNX](https://huggingface.co/istupakov/parakeet-tdt-0.6b-v3-onnx)) behind
 [speaches](https://github.com/speaches-ai/speaches), an OpenAI-compatible API. No audio leaves your machine.
 
-- Better Dutch: `TRANSCRIPTION_MODEL=Systran/faster-whisper-small docker compose up -d` (~480 MB, 2–3× slower).
+On 150 Dutch test clips (4-core server CPU), Parakeet got 85% of the words of short todo phrases right and 90% of
+real recorded speech, in about 0.3 s a phrase. Whisper base, which it replaced, got 54% and 61% in 0.6 s; Whisper
+large-v3-turbo got 86% and 92%, but took 3.6 s.
+
+- Any [speaches model](https://speaches.ai) works: `TRANSCRIPTION_MODEL=deepdml/faster-whisper-large-v3-turbo-ct2`
+  for Whisper large-v3-turbo, say.
 - OpenAI instead of the container: set `TRANSCRIPTION_URL`, `TRANSCRIPTION_MODEL=whisper-1` and
   `TRANSCRIPTION_API_KEY` (see `.env.example`).
 - The browser only allows the microphone on `localhost` or over HTTPS, not on a plain `http://` LAN address.

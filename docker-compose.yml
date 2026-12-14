@@ -13,7 +13,7 @@ services:
       EMBEDDING_URL: http://embeddings/v1
       EMBEDDING_MODEL: ${EMBEDDING_MODEL:-sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2}
       TRANSCRIPTION_URL: http://transcription:8000/v1
-      TRANSCRIPTION_MODEL: ${TRANSCRIPTION_MODEL:-Systran/faster-whisper-base}
+      TRANSCRIPTION_MODEL: ${TRANSCRIPTION_MODEL:-istupakov/parakeet-tdt-0.6b-v3-onnx}
     volumes:
       - app-storage:/app/storage
     depends_on:
@@ -23,8 +23,7 @@ services:
       # (it downloads on first start), and until then search falls back to text.
       embeddings:
         condition: service_started
-      # Not waited for either: the app has it download the model once it's up, and until the model
-      # is there, dictating says to try again in a minute.
+      # Not waited for either: until it has downloaded its model, dictating says to try again in a minute.
       transcription:
         condition: service_started
 
@@ -61,18 +60,20 @@ services:
     volumes:
       - embeddings-models:/data
 
-  # Speech to text for dictating todos: a multilingual Whisper model (Systran/faster-whisper-base: ~145 MB,
-  # CPU only, Dutch, English and ~100 more languages, about a second for a short clip) behind speaches, which
-  # serves an OpenAI-compatible POST /v1/audio/transcriptions. speaches downloads a model only when asked
-  # (POST /v1/models/{id}): the app asks on start, and the model is kept in the transcription-models volume.
-  # For better Dutch at 2-3x the time per clip: TRANSCRIPTION_MODEL=Systran/faster-whisper-small (~480 MB).
+  # Speech to text for dictating todos: NVIDIA's Parakeet TDT 0.6B v3 (25 European languages including
+  # Dutch, CPU only, about a quarter of a second for a short clip) behind speaches, which serves an
+  # OpenAI-compatible POST /v1/audio/transcriptions. speaches 0.9 is still a release candidate; it's the
+  # first version that runs Parakeet. It downloads the model (~2.4 GB) on first start, before it listens,
+  # and keeps it in the transcription-models volume.
   transcription:
-    image: ghcr.io/speaches-ai/speaches:0.8.3-cpu
+    image: ghcr.io/speaches-ai/speaches:0.9.0-rc.3-cpu
     environment:
+      PRELOAD_MODELS: '["${TRANSCRIPTION_MODEL:-istupakov/parakeet-tdt-0.6b-v3-onnx}"]'
       ENABLE_UI: "false"
       LOG_LEVEL: info
-      WHISPER__COMPUTE_TYPE: int8  # quantized on load: faster on a CPU, hardly less accurate
-      WHISPER__TTL: "-1"           # keep the model loaded, so the first clip after a pause isn't slower
+      STT_MODEL_TTL: "-1"  # keep the model loaded, so the first clip after a pause isn't slower
+    # speaches exits when it can't download the model (offline, say): try again.
+    restart: unless-stopped
     # Published so `go run .` on the host can use it too (TRANSCRIPTION_URL in .env.example).
     ports:
       - "127.0.0.1:${TRANSCRIPTION_PORT:-8090}:8000"

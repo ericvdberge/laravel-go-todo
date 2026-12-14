@@ -65,59 +65,51 @@ func TestADictatedClipIsTranscribed(t *testing.T) {
 	})
 
 	client.WithHeader("Accept", "application/json").
-		Upload("/transcriptions", url.Values{"language": {"nl"}}, clip()).
+		Upload("/transcriptions", nil, clip()).
 		AssertOK().
 		AssertJSON(map[string]any{"text": "Melk kopen"})
 
-	if got.Get("model") != services.DefaultTranscriptionModel || got.Get("language") != "nl" || got.Get("response_format") != "json" {
+	if got.Get("model") != services.DefaultTranscriptionModel || got.Get("response_format") != "json" {
 		t.Errorf("sent %v", got)
 	}
 }
 
-func TestAutoLetsTheModelDetectTheLanguage(t *testing.T) {
-	client := tests.New(t)
-	var got url.Values
-	speaches(t, client, func(w http.ResponseWriter, r *http.Request) {
-		_ = r.ParseMultipartForm(1 << 20)
-		got = r.MultipartForm.Value
-		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(map[string]string{"text": "Buy milk"})
-	})
-
-	client.WithHeader("Accept", "application/json").
-		Upload("/transcriptions", url.Values{"language": {"auto"}}, clip()).
-		AssertOK()
-
-	if _, sent := got["language"]; sent {
-		t.Errorf("sent language %q, want none", got.Get("language"))
-	}
-}
-
-func TestATranscriptionNeedsAWavClipAndAKnownLanguage(t *testing.T) {
+func TestATranscriptionNeedsAWavClip(t *testing.T) {
 	client := tests.New(t)
 	called := false
 	speaches(t, client, func(http.ResponseWriter, *http.Request) { called = true })
 
 	client.WithHeader("Accept", "application/json").
-		Upload("/transcriptions", url.Values{"language": {"klingon"}}, webtest.FakeFile("audio", "clip.wav", 1)).
-		AssertInvalid("audio", "language")
+		Upload("/transcriptions", nil, webtest.FakeFile("audio", "clip.wav", 1)).
+		AssertInvalid("audio")
 
 	if called {
 		t.Error("the transcription service was called")
 	}
 }
 
-func TestATranscriptionIsUnavailableUntilTheModelIsInstalled(t *testing.T) {
+func TestATranscriptionIsUnavailableWhileTheServiceIsBusy(t *testing.T) {
+	client := tests.New(t)
+	speaches(t, client, func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusServiceUnavailable)
+	})
+
+	client.WithHeader("Accept", "application/json").
+		Upload("/transcriptions", nil, clip()).
+		AssertServiceUnavailable()
+}
+
+func TestAnUnknownTranscriptionModelIsAnError(t *testing.T) {
 	client := tests.New(t)
 	speaches(t, client, func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusNotFound)
-		_, _ = w.Write([]byte(`{"detail":"Model 'Systran/faster-whisper-base' is not installed locally."}`))
+		_, _ = w.Write([]byte(`{"detail":"Model 'typo/model' is not installed locally."}`))
 	})
 
 	client.WithHeader("Accept", "application/json").
-		Upload("/transcriptions", url.Values{"language": {"nl"}}, clip()).
-		AssertServiceUnavailable()
+		Upload("/transcriptions", nil, clip()).
+		AssertStatus(http.StatusInternalServerError)
 }
 
 func TestATranscriptionIsUnavailableWhenTheServiceIsDown(t *testing.T) {
@@ -127,23 +119,6 @@ func TestATranscriptionIsUnavailableWhenTheServiceIsDown(t *testing.T) {
 		option.WithBaseURL("http://127.0.0.1:1/v1"), option.WithAPIKey("test"), option.WithMaxRetries(0))
 
 	client.WithHeader("Accept", "application/json").
-		Upload("/transcriptions", url.Values{"language": {"en"}}, clip()).
+		Upload("/transcriptions", nil, clip()).
 		AssertServiceUnavailable()
-}
-
-func TestTheTranscriptionModelIsInstalledByItsID(t *testing.T) {
-	client := tests.New(t)
-	var path string
-	speaches(t, client, func(w http.ResponseWriter, r *http.Request) {
-		path = r.Method + " " + r.URL.Path
-		w.WriteHeader(http.StatusCreated) // already there
-		_, _ = w.Write([]byte("Model 'Systran/faster-whisper-base' already exists"))
-	})
-
-	if err := services.From(client.Context()).Transcriber.Install(client.Context()); err != nil {
-		t.Fatal(err)
-	}
-	if path != "POST /v1/models/Systran/faster-whisper-base" {
-		t.Errorf("sent %s", path)
-	}
 }

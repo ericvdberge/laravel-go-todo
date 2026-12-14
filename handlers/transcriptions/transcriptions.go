@@ -31,12 +31,7 @@ func Post(r *web.Request) *web.Response {
 	}
 	defer audio.Close()
 
-	language := form.Language
-	if language == "auto" {
-		language = "" // the model detects it
-	}
-
-	text, err := services.From(r).Transcriber.Transcribe(r, audio, language)
+	text, err := services.From(r).Transcriber.Transcribe(r, audio)
 	if unavailable(err) {
 		return web.Abortf(http.StatusServiceUnavailable, "Transcription isn't available yet. Try again in a minute.")
 	}
@@ -47,16 +42,15 @@ func Post(r *web.Request) *web.Response {
 	return web.JSON(transcription{Text: text})
 }
 
-// unavailable reports whether the transcription service is down, or up but
-// without its model yet: on a first start, speaches is still downloading it
-// and answers 404 for a model it doesn't have.
+// unavailable reports whether the transcription service is down or not up
+// yet: on a first start, speaches downloads its model before it listens.
 func unavailable(err error) bool {
 	var apiErr *openai.Error
 	if errors.As(err, &apiErr) {
-		return apiErr.StatusCode == http.StatusNotFound || apiErr.StatusCode == http.StatusServiceUnavailable
+		return apiErr.StatusCode == http.StatusServiceUnavailable
 	}
 
-	var netErr net.Error // no answer at all: down, or not started yet
+	var netErr net.Error // no answer at all
 
 	return errors.As(err, &netErr)
 }

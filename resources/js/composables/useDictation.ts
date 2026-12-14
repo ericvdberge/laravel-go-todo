@@ -1,20 +1,11 @@
-import { onBeforeUnmount, ref, watch } from 'vue';
+import { onBeforeUnmount, ref } from 'vue';
 
 import { toWav } from '@/lib/wav';
 
-export type DictationLanguage = 'nl' | 'en' | 'auto';
 type DictationState = 'idle' | 'recording' | 'transcribing';
 
 // A todo is a sentence, not a speech: stop by ourselves after this long.
 const MAX_SECONDS = 30;
-const LANGUAGE_KEY = 'dictation-language';
-
-function startingLanguage(): DictationLanguage {
-    const saved = localStorage.getItem(LANGUAGE_KEY);
-    if (saved === 'nl' || saved === 'en' || saved === 'auto') return saved;
-
-    return navigator.language.toLowerCase().startsWith('nl') ? 'nl' : 'en';
-}
 
 // useDictation records from the microphone, sends the clip to POST
 // /transcriptions (the `transcription` container) and hands the text to onText.
@@ -22,10 +13,7 @@ function startingLanguage(): DictationLanguage {
 export function useDictation(onText: (text: string) => void) {
     const state = ref<DictationState>('idle');
     const error = ref('');
-    const language = ref<DictationLanguage>(startingLanguage());
     const supported = typeof MediaRecorder !== 'undefined' && !!navigator.mediaDevices?.getUserMedia;
-
-    watch(language, (value) => localStorage.setItem(LANGUAGE_KEY, value));
 
     let recorder: MediaRecorder | null = null;
     let timeout: ReturnType<typeof setTimeout> | undefined;
@@ -63,7 +51,6 @@ export function useDictation(onText: (text: string) => void) {
         try {
             const body = new FormData();
             body.append('audio', await toWav(recording), 'dictation.wav');
-            body.append('language', language.value);
 
             const response = await fetch('/transcriptions', {
                 method: 'POST',
@@ -99,7 +86,7 @@ export function useDictation(onText: (text: string) => void) {
 
     onBeforeUnmount(stop);
 
-    return { state, error, language, supported, toggle };
+    return { state, error, supported, toggle };
 }
 
 // The CSRF middleware sets an XSRF-TOKEN cookie; fetch doesn't send it back

@@ -20,7 +20,6 @@ func main() {
 			fail(err)
 		}
 		embedInBackground()
-		installTranscriptionModelInBackground()
 	}
 
 	laravel.Run(bootstrap.Options())

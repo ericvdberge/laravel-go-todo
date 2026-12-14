@@ -9,9 +9,10 @@ import (
 	"go.laravel.com/config"
 )
 
-// DefaultTranscriptionModel is multilingual (Dutch, English and ~100 more), and
-// small enough for a CPU: about a second for a short clip.
-const DefaultTranscriptionModel = "Systran/faster-whisper-base"
+// DefaultTranscriptionModel is NVIDIA's Parakeet TDT 0.6B v3 (25 European
+// languages, Dutch and English among them) as ONNX, which speaches serves. On
+// a laptop CPU it transcribes a short clip in about a quarter of a second.
+const DefaultTranscriptionModel = "istupakov/parakeet-tdt-0.6b-v3-onnx"
 
 // Services holds the application's shared clients, built once at startup.
 type Services struct {
