@@ -1,0 +1,140 @@
+package voice
+
+import (
+	"fmt"
+	"strings"
+
+	"go.laravel.com/db"
+	"go.laravel.com/model"
+	"go.laravel.com/web"
+
+	"app/models"
+	"app/services"
+)
+
+// arguments are what the model fills in: a new todo's title, or the id of
+// one of the todos it was shown.
+type arguments struct {
+	Title string `json:"title"`
+	ID    int64  `json:"id"`
+}
+
+// tool is a tool the model may call, and what calling it does.
+type tool struct {
+	spec services.Tool
+	run  func(r *web.Request, args arguments) (result, error)
+}
+
+var tools = []tool{
+	{
+		spec: services.Tool{
+			Name:        "add_todo",
+			Description: "Add a new todo: something the user wants or needs to do.",
+			Parameters:  parameter("title", "string", "The new todo: what the user said, rephrased as a short todo list item starting with a capital letter."),
+		},
+		run: add,
+	},
+	{
+		spec: services.Tool{
+			Name:        "complete_todo",
+			Description: "Mark an open todo as done: the user says they did it, or asks to complete or check it off.",
+			Parameters:  parameter("id", "integer", "The todo's id."),
+		},
+		run: change("complete", "Completed", func(todo *models.Todo) (string, db.Values) {
+			if todo.Completed {
+				return "is already done", nil
+			}
+
+			return "", db.Values{"completed": true}
+		}),
+	},
+	{
+		spec: services.Tool{
+			Name:        "reopen_todo",
+			Description: "Mark a done todo as open again: the user says they didn't do it after all, or asks to reopen it.",
+			Parameters:  parameter("id", "integer", "The todo's id."),
+		},
+		run: change("reopen", "Reopened", func(todo *models.Todo) (string, db.Values) {
+			if !todo.Completed {
+				return "isn't done", nil
+			}
+
+			return "", db.Values{"completed": false}
+		}),
+	},
+	{
+		spec: services.Tool{
+			Name:        "delete_todo",
+			Description: "Remove a todo from the list: the user no longer wants or needs to do it, or asks to delete it.",
+			Parameters:  parameter("id", "integer", "The todo's id."),
+		},
+		run: change("delete", "Deleted", func(*models.Todo) (string, db.Values) { return "", nil }),
+	},
+}
+
+// parameter is a JSON Schema object with one required property.
+func parameter(name, typ, description string) map[string]any {
+	return map[string]any{
+		"type": "object",
+		"properties": map[string]any{
+			name: map[string]any{"type": typ, "description": description},
+		},
+		"required": []string{name},
+	}
+}
+
+func add(r *web.Request, args arguments) (result, error) {
+	title := strings.TrimSpace(args.Title)
+	if title == "" {
+		return result{Action: "add", Message: "The assistant didn't say what to add."}, nil
+	}
+	if runes := []rune(title); len(runes) > 255 {
+		title = string(runes[:255])
+	}
+
+	todo := models.Todo{Title: title}
+	if err := model.Create(r, &todo); err != nil {
+		return result{}, err
+	}
+
+	return result{Action: "add", Title: todo.Title, OK: true, Message: fmt.Sprintf("Added “%s”", todo.Title)}, nil
+}
+
+// change runs a tool on the todo with the id the model chose. decide says
+// why the todo can't be changed, or which values to update it with (none:
+// delete it).
+func change(action, verb string, decide func(*models.Todo) (string, db.Values)) func(*web.Request, arguments) (result, error) {
+	return func(r *web.Request, args arguments) (result, error) {
+		res := result{Action: action}
+
+		todo, err := model.Find[models.Todo](r, args.ID)
+		if db.IsNotFound(err) {
+			res.Message = fmt.Sprintf("The assistant chose todo %d, which doesn't exist.", args.ID)
+
+			return res, nil
+		}
+		if err != nil {
+			return res, err
+		}
+		res.Title = todo.Title
+
+		reason, values := decide(&todo)
+		switch {
+		case reason != "":
+			res.Message = fmt.Sprintf("“%s” %s", todo.Title, reason)
+
+			return res, nil
+		case values == nil:
+			err = model.Delete(r, &todo)
+		default:
+			err = model.Update(r, &todo, values)
+		}
+		if err != nil {
+			return res, err
+		}
+
+		res.OK, res.Message = true, fmt.Sprintf("%s “%s”", verb, todo.Title)
+
+		return res, nil
+	}
+}

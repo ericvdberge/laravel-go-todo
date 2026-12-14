@@ -12,6 +12,7 @@ services:
       DATABASE_URL: postgres://todo:${DB_PASSWORD:-todo}@postgres:5432/todo?sslmode=disable
       EMBEDDING_URL: http://embeddings/v1
       EMBEDDING_MODEL: ${EMBEDDING_MODEL:-sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2}
+      ASSISTANT_URL: http://assistant/v1
     volumes:
       - app-storage:/app/storage
     depends_on:
@@ -20,6 +21,9 @@ services:
       # Not waited for: the app embeds the todos in the background once the model is up
       # (it downloads on first start), and until then search falls back to text.
       embeddings:
+        condition: service_started
+      # Not waited for either: until the model is up, voice commands say the assistant is unavailable.
+      assistant:
         condition: service_started
 
   # PostgreSQL 17 with the pgvector extension (the app's migration runs `create extension vector`).
@@ -55,7 +59,36 @@ services:
     volumes:
       - embeddings-models:/data
 
+  # A small language model that turns spoken commands into tool calls (add, complete, reopen or delete
+  # a todo): Qwen3 4B Instruct 2507 (~2.5 GB, CPU only, multilingual) behind llama.cpp's server, which
+  # serves an OpenAI-compatible POST /v1/chat/completions with tool calling. Downloaded from Hugging Face
+  # on first start and kept in the assistant-models volume. Any GGUF model with tool calling works: set
+  # ASSISTANT_HF_REPO and ASSISTANT_HF_FILE. Smaller models (Qwen2.5 1.5B/3B) answer faster but misread
+  # more commands, sometimes changing the wrong todo.
+  assistant:
+    image: ghcr.io/ggml-org/llama.cpp:server
+    command:
+      - --hf-repo
+      - ${ASSISTANT_HF_REPO:-unsloth/Qwen3-4B-Instruct-2507-GGUF}
+      - --hf-file
+      - ${ASSISTANT_HF_FILE:-Qwen3-4B-Instruct-2507-Q4_K_M.gguf}
+      - --jinja
+      - --ctx-size
+      - "4096"
+      - --host
+      - 0.0.0.0
+      - --port
+      - "80"
+    environment:
+      LLAMA_CACHE: /models
+    # Published so `go run .` on the host can use it too (ASSISTANT_URL in .env.example).
+    ports:
+      - "127.0.0.1:${ASSISTANT_PORT:-8082}:80"
+    volumes:
+      - assistant-models:/models
+
 volumes:
   app-storage:
   postgres-data:
   embeddings-models:
+  assistant-models:

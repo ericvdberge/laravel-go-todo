@@ -1,53 +1,107 @@
 package feature_test
 
 import (
+	"errors"
 	"net/url"
+	"slices"
+	"strings"
 	"testing"
 
+	"go.laravel.com/laraveltest"
+	"go.laravel.com/webtest"
+
 	"app/models"
+	"app/services"
 	"app/tests"
 )
 
-func TestSayingATodoAddsIt(t *testing.T) {
+// say sends a spoken command, answered by assistant.
+func say(client *laraveltest.Client, assistant *tests.FakeAssistant, transcript string) *webtest.Response {
+	services.From(client.Context()).Assistant = assistant
+
+	return client.From("/").Post("/voice", url.Values{"transcript": {transcript}}).AssertRedirect("/")
+}
+
+func TestTheAssistantIsShownTheTodosTheToolsAndWhatWasSaid(t *testing.T) {
+	client := tests.New(t)
+	todo := &models.Todo{Title: "Check my email"}
+	create(t, client, todo)
+	assistant := tests.Calls("complete_todo", map[string]any{"id": todo.ID})
+
+	say(client, assistant, "I checked my email")
+
+	if !strings.Contains(assistant.Input, `"title":"Check my email"`) || !strings.HasSuffix(assistant.Input, `The user said: "I checked my email"`) {
+		t.Errorf("the assistant was asked:\n%s", assistant.Input)
+	}
+	if want := []string{"add_todo", "complete_todo", "reopen_todo", "delete_todo"}; !slices.Equal(assistant.Tools, want) {
+		t.Errorf("the assistant got the tools %v, want %v", assistant.Tools, want)
+	}
+}
+
+func TestAddTodoAddsIt(t *testing.T) {
 	client := tests.New(t)
 
-	client.From("/").Post("/voice", url.Values{"transcript": {"remind me to call mom"}}).
-		AssertRedirect("/").
+	say(client, tests.Calls("add_todo", map[string]any{"title": "Call mom"}), "remind me to call mom").
 		AssertFlash("voice.message", "Added “Call mom”")
 	client.AssertDatabaseHas("todos", map[string]any{"title": "Call mom", "completed": false})
 }
 
-func TestSayingItsDoneCompletesTheMatchingTodo(t *testing.T) {
+func TestCompleteTodoCompletesTheChosenTodo(t *testing.T) {
 	client := tests.New(t)
-	create(t, client, &models.Todo{Title: "Check my email"})
+	email := &models.Todo{Title: "Check my email"}
+	create(t, client, email)
 	create(t, client, &models.Todo{Title: "Buy milk"})
 
-	client.From("/").Post("/voice", url.Values{"transcript": {"I checked my email"}}).
-		AssertRedirect("/").
+	say(client, tests.Calls("complete_todo", map[string]any{"id": email.ID}), "I checked my email").
 		AssertFlash("voice.message", "Completed “Check my email”")
 	client.AssertDatabaseHas("todos", map[string]any{"title": "Check my email", "completed": true})
 	client.AssertDatabaseHas("todos", map[string]any{"title": "Buy milk", "completed": false})
+
+	say(client, tests.Calls("complete_todo", map[string]any{"id": email.ID}), "I checked my email").
+		AssertFlash("voice.ok", false).
+		AssertFlash("voice.message", "“Check my email” is already done")
 }
 
-func TestVoiceCommandsReopenAndDelete(t *testing.T) {
+func TestReopenTodoAndDeleteTodo(t *testing.T) {
 	client := tests.New(t)
-	create(t, client, &models.Todo{Title: "Buy milk", Completed: true})
+	milk := &models.Todo{Title: "Buy milk", Completed: true}
+	create(t, client, milk)
 
-	client.From("/").Post("/voice", url.Values{"transcript": {"mark buy milk as not done"}}).AssertRedirect("/")
+	say(client, tests.Calls("reopen_todo", map[string]any{"id": milk.ID}), "I didn't buy milk after all").
+		AssertFlash("voice.message", "Reopened “Buy milk”")
 	client.AssertDatabaseHas("todos", map[string]any{"title": "Buy milk", "completed": false})
 
-	client.From("/").Post("/voice", url.Values{"transcript": {"delete buy milk"}}).AssertRedirect("/")
+	say(client, tests.Calls("reopen_todo", map[string]any{"id": milk.ID}), "reopen buy milk").
+		AssertFlash("voice.message", "“Buy milk” isn't done")
+
+	say(client, tests.Calls("delete_todo", map[string]any{"id": milk.ID}), "forget the milk").
+		AssertFlash("voice.message", "Deleted “Buy milk”")
 	client.AssertDatabaseCount("todos", 0)
 }
 
-func TestAVoiceCommandThatMatchesNothingChangesNothing(t *testing.T) {
+func TestATodoThatDoesNotExistChangesNothing(t *testing.T) {
 	client := tests.New(t)
 	create(t, client, &models.Todo{Title: "Buy milk"})
 
-	client.From("/").Post("/voice", url.Values{"transcript": {"complete walk the dog"}}).
-		AssertRedirect("/").
+	say(client, tests.Calls("delete_todo", map[string]any{"id": 9999}), "delete walk the dog").
 		AssertFlash("voice.ok", false)
-	client.AssertDatabaseHas("todos", map[string]any{"title": "Buy milk", "completed": false})
+	client.AssertDatabaseCount("todos", 1)
+}
+
+func TestAnUnavailableAssistantChangesNothing(t *testing.T) {
+	client := tests.New(t)
+
+	say(client, &tests.FakeAssistant{Err: errors.New("connection refused")}, "buy milk").
+		AssertFlash("voice.ok", false)
+	client.AssertDatabaseCount("todos", 0)
+}
+
+func TestAnUnknownToolChangesNothing(t *testing.T) {
+	client := tests.New(t)
+
+	say(client, tests.Calls("order_pizza", map[string]any{"title": "pepperoni"}), "order a pizza").
+		AssertFlash("voice.ok", false)
+	client.AssertDatabaseCount("todos", 0)
 }
 
 func TestAVoiceCommandNeedsATranscript(t *testing.T) {

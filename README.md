@@ -5,22 +5,8 @@ pgvector and semantic search.
 
 ![screenshot](screenshot.png)
 
-▶️ **[Watch the demo video](demo.mp4)** (73 s, with sound): adding todos by typing and by voice, completing them by
-voice, text, semantic and voice search, and the stats page.
-
-## Voice
-
-Tap the mic on the todo page and talk (Chrome, Edge and Safari; the browser does the speech recognition):
-
-| Say | Does |
-| --- | --- |
-| “Buy milk”, “Remind me to call mom”, “I need to …” | Adds the todo |
-| “Complete buy milk”, “Mark the dentist as done”, “Check off …” | Completes the open todo that means the same |
-| “I checked my email”, “I paid the electricity bill”, “I did …” | Completes it too: it finds “Check my email” by meaning |
-| “Reopen …”, “Mark … as not done” · “Delete …” | Reopens · deletes it |
-
-The server (`handlers/voice`) parses the sentence and finds the todo by its embedding, or by shared words when
-semantic search is unavailable. The mic on the search page searches by voice.
+▶️ **[Watch the demo video](demo.mp4)** (with sound): adding todos by typing and by voice, completing and reopening
+them by voice, text, semantic and voice search, and the stats page.
 
 ## Setup
 
@@ -34,11 +20,28 @@ docker compose up -d --build
 
 Open **http://localhost:8000**.
 
-The first start takes a few minutes, while the embedding model (~470 MB) downloads. Until it's ready, search uses
-plain text matching. Tables, sample todos and the app key are created automatically.
+The first start takes a few minutes, while the embedding model (~470 MB) and the assistant model (~2.5 GB) download.
+Until they're ready, search uses plain text matching and voice commands say the assistant is unavailable. Tables,
+sample todos and the app key are created automatically.
 
 - Stop: `docker compose down` · delete all data too: `docker compose down -v`
-- Port in use? `APP_PORT=8001`, `DB_PORT=5433` or `EMBEDDING_PORT=8081` before `docker compose up`.
+- Port in use? `APP_PORT=8001`, `DB_PORT=5433`, `EMBEDDING_PORT=8081` or `ASSISTANT_PORT=8083` before
+  `docker compose up`.
+
+## Voice
+
+Tap the mic on the todo page and say what you want: “remind me to check my email”, “I checked my email”, “oops, I didn't
+call the dentist after all”, “forget about the pottery class”. The browser turns speech into text (Chrome, Edge,
+Safari). Then:
+
+1. The todos closest in meaning to what you said are looked up by their embeddings (pgvector).
+2. A small local language model, **Qwen3 4B Instruct** on llama.cpp (the `assistant` container), is shown those todos
+   and calls one tool: `add_todo(title)`, `complete_todo(id)`, `reopen_todo(id)` or `delete_todo(id)`.
+3. The app runs it, and says what it did under the form.
+
+No phrases are hardcoded: the model decides what a sentence means, in English, Dutch or any language it speaks. It
+answers in ~4 s on a 4-core CPU. `ASSISTANT_URL` can point at any OpenAI-compatible API with tool calling instead
+(Ollama, OpenAI). The mic on the search page searches by voice.
 
 ## Image size
 

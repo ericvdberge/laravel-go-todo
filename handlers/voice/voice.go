@@ -1,29 +1,46 @@
-// Package voice carries out spoken commands from the todo page: the browser
-// turns speech into text, and Post works out what to do with it. "Buy milk"
-// adds a todo; "complete buy milk", "mark buy milk as done" or "I checked my
-// email" complete the todo that means the same; "reopen …" and "delete …"
-// do what they say.
+// Package voice carries out spoken commands from the todo page. The browser
+// turns speech into text. The todos closest in meaning to it are looked up
+// through their embeddings, and a small language model, shown those todos,
+// calls the tool that does what was meant: add a todo, or complete, reopen
+// or delete one of them.
 package voice
 
 import (
+	"encoding/json"
 	"fmt"
 	"log/slog"
 	"strings"
-	"unicode"
 
-	"go.laravel.com/db"
 	"go.laravel.com/inertia"
 	"go.laravel.com/model"
 	"go.laravel.com/search"
 	"go.laravel.com/web"
 
 	"app/models"
+	"app/services"
 )
 
-// minSimilarity is how close in meaning a todo must be to what was said
-// before a command acts on it. It is higher than the search page's cutoff,
-// because a command changes the todo rather than only listing it.
-const minSimilarity = 0.55
+const (
+	// instructions tell the model its job. It decides what a sentence means.
+	// They and the tools stay the same between commands, so the model
+	// server can reuse their processing; what changes goes in the message.
+	instructions = `You manage the user's todo list by calling tools. They talk to you, and speech recognition may mishear a word.
+Always answer with exactly one tool call, never with text: pick the tool that does what they mean.`
+
+	// message shows the model the todos the command may be about, then the
+	// command. Saying what the todos are for keeps a small model from mixing
+	// their words into a new todo's title.
+	message = "Existing todos, for complete_todo, reopen_todo and delete_todo:\n%s\n\nThe user said: %q"
+
+	// relevant is how many of the todos closest in meaning to what was said
+	// the model is shown. Without embeddings, it is shown the `recent`
+	// latest todos instead.
+	relevant = 8
+	recent   = 30
+	// minSimilarity leaves out todos unrelated to what was said. It is low:
+	// the model, not the cutoff, decides which todo is meant.
+	minSimilarity = 0.3
+)
 
 // result is flashed to the page as "voice", for the banner under the form.
 type result struct {
@@ -40,7 +57,7 @@ func Post(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	res, err := run(r, parse(form.Transcript))
+	res, err := run(r, form.Transcript)
 	if err != nil {
 		return web.Fail(err)
 	}
@@ -51,143 +68,61 @@ func Post(r *web.Request) *web.Response {
 	return web.Back()
 }
 
-func run(r *web.Request, cmd command) (result, error) {
-	res := result{Action: string(cmd.Action)}
-
-	if cmd.Action == actionAdd {
-		todo := models.Todo{Title: truncate(cmd.Subject, 255)}
-		if err := model.Create(r, &todo); err != nil {
-			return res, err
+// run asks the model which tool the transcript calls for, and runs it.
+func run(r *web.Request, transcript string) (result, error) {
+	todos, err := candidates(r, transcript)
+	if err != nil {
+		return result{}, err
+	}
+	lines := make([]string, len(todos))
+	for i, todo := range todos {
+		line, err := json.Marshal(map[string]any{"id": todo.ID, "title": todo.Title, "done": todo.Completed})
+		if err != nil {
+			return result{}, err
 		}
-		res.Title, res.OK, res.Message = todo.Title, true, fmt.Sprintf("Added “%s”", todo.Title)
-
-		return res, nil
+		lines[i] = string(line)
+	}
+	if len(lines) == 0 {
+		lines = []string{"(none)"}
 	}
 
-	// Complete an open todo, reopen a completed one, delete any.
-	var completed *bool
-	switch cmd.Action {
-	case actionComplete:
-		completed = new(false)
-	case actionReopen:
-		completed = new(true)
+	specs := make([]services.Tool, len(tools))
+	for i, t := range tools {
+		specs[i] = t.spec
 	}
 
-	todo, err := match(r, cmd.Subject, completed)
+	input := fmt.Sprintf(message, strings.Join(lines, "\n"), transcript)
+	call, err := services.From(r).Assistant.CallTool(r, instructions, input, specs)
 	if err != nil {
-		return res, err
-	}
-	if todo == nil {
-		kind := map[action]string{actionComplete: "open ", actionReopen: "completed "}[cmd.Action]
-		res.Message = fmt.Sprintf("No %stodo matches “%s”", kind, cmd.Subject)
+		slog.WarnContext(r, "the assistant couldn't interpret a voice command", "error", err)
 
-		return res, nil
+		return result{Message: "The assistant is unavailable right now (is the assistant service running?). Type your todo instead."}, nil
 	}
 
-	res.Title, res.OK = todo.Title, true
-	switch cmd.Action {
-	case actionComplete:
-		res.Message = fmt.Sprintf("Completed “%s”", todo.Title)
-		err = model.Update(r, todo, db.Values{"completed": true})
-	case actionReopen:
-		res.Message = fmt.Sprintf("Reopened “%s”", todo.Title)
-		err = model.Update(r, todo, db.Values{"completed": false})
-	case actionDelete:
-		res.Message = fmt.Sprintf("Deleted “%s”", todo.Title)
-		err = model.Delete(r, todo)
-	}
-
-	return res, err
-}
-
-// match finds the todo that best means what was said, by its embedding.
-// Without one (SQLite, or the embeddings service is down), it falls back to
-// the todo that shares the most words with it.
-func match(r *web.Request, subject string, completed *bool) (*models.Todo, error) {
-	query := search.Query[models.Todo](subject).Semantic().MinSimilarity(minSimilarity).Limit(1)
-	if completed != nil {
-		query = query.WhereEq("completed", *completed)
-	}
-
-	found, err := query.Get(r)
-	if err != nil {
-		slog.WarnContext(r, "semantic match failed, matching voice command by words", "error", err)
-	}
-	if len(found) > 0 {
-		return &found[0], nil
-	}
-
-	candidates := model.Query[models.Todo]().Scope(models.Ordered).Limit(500)
-	if completed != nil {
-		candidates = candidates.WhereEq("completed", *completed)
-	}
-	todos, err := candidates.Get(r)
-	if err != nil {
-		return nil, err
-	}
-
-	return bestByWords(subject, todos), nil
-}
-
-// stopWords carry no meaning of their own for matching.
-var stopWords = map[string]bool{
-	"the": true, "a": true, "an": true, "my": true, "to": true, "of": true, "for": true, "and": true,
-	"i": true, "it": true, "on": true, "in": true, "at": true, "with": true,
-	"de": true, "het": true, "een": true, "mijn": true, "van": true, "voor": true, "en": true,
-}
-
-// bestByWords returns the todo whose title shares the most words with
-// subject, comparing stems ("checked" matches "check"), or nil when none
-// shares at least half of its words.
-func bestByWords(subject string, todos []models.Todo) *models.Todo {
-	said := stems(subject)
-	if len(said) == 0 {
-		return nil
-	}
-
-	var best *models.Todo
-	var bestScore float64
-	for i := range todos {
-		title := stems(todos[i].Title)
-		if len(title) == 0 {
+	for _, t := range tools {
+		if t.spec.Name != call.Name {
 			continue
 		}
-		shared := 0
-		for stem := range title {
-			if said[stem] {
-				shared++
-			}
+		var args arguments
+		if err := json.Unmarshal(call.Arguments, &args); err != nil {
+			return result{Message: fmt.Sprintf("The assistant called %s with arguments it can't use: %s", call.Name, call.Arguments)}, nil
 		}
-		score := float64(shared) / float64(len(title))
-		if shared > 0 && score >= 0.5 && score > bestScore {
-			best, bestScore = &todos[i], score
-		}
+
+		return t.run(r, args)
 	}
 
-	return best
+	return result{Message: fmt.Sprintf("The assistant called %s, which isn't one of its tools.", call.Name)}, nil
 }
 
-func stems(text string) map[string]bool {
-	set := map[string]bool{}
-	for _, word := range strings.FieldsFunc(strings.ToLower(text), func(r rune) bool {
-		return !unicode.IsLetter(r) && !unicode.IsDigit(r) && r != '\''
-	}) {
-		if stopWords[word] {
-			continue
-		}
-		if runes := []rune(word); len(runes) > 5 {
-			word = string(runes[:5])
-		}
-		set[word] = true
+// candidates are the todos closest in meaning to what was said. Without
+// embeddings (SQLite, or the embeddings service is down), they are the most
+// recent todos, open ones first.
+func candidates(r *web.Request, transcript string) ([]models.Todo, error) {
+	todos, err := search.Query[models.Todo](transcript).Semantic().MinSimilarity(minSimilarity).Limit(relevant).Get(r)
+	if err == nil {
+		return todos, nil
 	}
+	slog.WarnContext(r, "semantic search failed, showing the assistant the latest todos", "error", err)
 
-	return set
-}
-
-func truncate(s string, n int) string {
-	if runes := []rune(s); len(runes) > n {
-		return string(runes[:n])
-	}
-
-	return s
+	return model.Query[models.Todo]().Scope(models.Ordered).Limit(recent).Get(r)
 }
