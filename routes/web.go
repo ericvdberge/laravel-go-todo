@@ -10,6 +10,7 @@ import (
 	"app/handlers/search"
 	"app/handlers/stats"
 	"app/handlers/todos"
+	"app/handlers/voice"
 )
 
 func Web(route *routing.Router, cfg *config.Config) {
@@ -18,6 +19,8 @@ func Web(route *routing.Router, cfg *config.Config) {
 	route.Patch("/todos/{todo}", todos.Patch).Name("todos.patch")
 	route.Delete("/todos/{todo}", todos.Delete).Name("todos.delete")
 	route.Delete("/todos", todos.DeleteCompleted).Name("todos.delete-completed")
+
+	route.Post("/voice", voice.Post).Name("voice.post")
 
 	route.Get("/search", search.Get).Name("search.get")
 	route.Get("/stats", stats.Get).Name("stats.get")

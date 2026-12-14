@@ -5,6 +5,23 @@ pgvector and semantic search.
 
 ![screenshot](screenshot.png)
 
+▶️ **[Watch the demo video](demo.mp4)** (73 s, with sound): adding todos by typing and by voice, completing them by
+voice, text, semantic and voice search, and the stats page.
+
+## Voice
+
+Tap the mic on the todo page and talk (Chrome, Edge and Safari; the browser does the speech recognition):
+
+| Say | Does |
+| --- | --- |
+| “Buy milk”, “Remind me to call mom”, “I need to …” | Adds the todo |
+| “Complete buy milk”, “Mark the dentist as done”, “Check off …” | Completes the open todo that means the same |
+| “I checked my email”, “I paid the electricity bill”, “I did …” | Completes it too: it finds “Check my email” by meaning |
+| “Reopen …”, “Mark … as not done” · “Delete …” | Reopens · deletes it |
+
+The server (`handlers/voice`) parses the sentence and finds the todo by its embedding, or by shared words when
+semantic search is unavailable. The mic on the search page searches by voice.
+
 ## Setup
 
 You only need **[Docker](https://docs.docker.com/get-docker/)** (Docker Desktop, or Docker Engine with the compose plugin).

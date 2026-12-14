@@ -2,7 +2,9 @@
 import { Head, router } from '@inertiajs/vue3';
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 
+import MicButton from '@/components/MicButton.vue';
 import TodoList from '@/components/todos/TodoList.vue';
+import { useSpeech } from '@/composables/useSpeech';
 import { useTodos } from '@/composables/useTodos';
 import AppLayout from '@/layouts/AppLayout.vue';
 import type { SearchMode, Todo } from '@/types/todo';
@@ -48,6 +50,12 @@ function search(delay: number) {
     }, delay);
 }
 watch(q, () => search(300));
+
+// Searching by voice types what was said into the box, as the visitor talks.
+const speech = useSpeech((text) => (q.value = text));
+watch(speech.heard, (text) => {
+    if (speech.listening.value) q.value = text;
+});
 watch(mode, () => search(0));
 onBeforeUnmount(() => clearTimeout(timer));
 
@@ -62,17 +70,24 @@ const empty = computed(() => (props.q.trim() ? `No todos match “${props.q.trim
         <span class="text-sm text-[#706f6c]">pgvector · text</span>
     </header>
 
-    <form class="mb-4" role="search" @submit.prevent="search(0)">
+    <form class="mb-4 flex gap-2" role="search" @submit.prevent="search(0)">
         <input
             v-model="q"
             type="search"
             name="q"
-            placeholder="Search todos, e.g. “groceries”"
+            :placeholder="speech.listening.value ? 'Listening…' : 'Search todos, e.g. “groceries”'"
             autofocus
             autocomplete="off"
-            class="w-full rounded-lg border border-[#e3e3e0] bg-white px-4 py-2.5 shadow-sm outline-none focus:border-[#F53003] focus:ring-2 focus:ring-[#F53003]/20"
+            class="min-w-0 flex-1 rounded-lg border border-[#e3e3e0] bg-white px-4 py-2.5 shadow-sm outline-none focus:border-[#F53003] focus:ring-2 focus:ring-[#F53003]/20"
+        />
+        <MicButton
+            v-if="speech.supported"
+            :listening="speech.listening.value"
+            label="Search by voice"
+            @click="speech.toggle"
         />
     </form>
+    <p v-if="speech.error.value" class="-mt-2 mb-4 text-sm text-[#F53003]">{{ speech.error.value }}</p>
 
     <div class="mb-6 flex items-center justify-between gap-3">
         <div class="flex gap-1 rounded-lg bg-[#e3e3e0]/60 p-1 text-sm" role="radiogroup" aria-label="Search mode">

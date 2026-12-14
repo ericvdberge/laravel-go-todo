@@ -7,6 +7,7 @@ import TodoForm from '@/components/todos/TodoForm.vue';
 import TodoList from '@/components/todos/TodoList.vue';
 import { useTodoFilter } from '@/composables/useTodoFilter';
 import { useTodos } from '@/composables/useTodos';
+import { useVoiceCommands } from '@/composables/useVoiceCommands';
 import AppLayout from '@/layouts/AppLayout.vue';
 import type { CursorPage, Todo, TodoCounts, TodoFilter } from '@/types/todo';
 
@@ -16,6 +17,7 @@ const props = defineProps<{ todos: CursorPage<Todo>; counts: TodoCounts; filter:
 
 const { newTodo, add, toggle, rename, remove, clearCompleted } = useTodos();
 const { filter } = useTodoFilter(() => props.filter);
+const { supported: voice, listening, heard, sending, error: voiceError, result, toggle: talk } = useVoiceCommands();
 
 const empty = computed(() => (props.counts.total ? 'Nothing here.' : 'No todos yet — add one above.'));
 </script>
@@ -28,7 +30,38 @@ const empty = computed(() => (props.counts.total ? 'Nothing here.' : 'No todos y
         <span class="text-sm text-[#706f6c]">Laravel Go · Vue · PostgreSQL</span>
     </header>
 
-    <TodoForm :form="newTodo" @submit="add" />
+    <TodoForm
+        :form="newTodo"
+        :voice="voice"
+        :listening="listening"
+        @submit="add"
+        @voice="talk"
+    />
+
+    <div v-if="voice" class="-mt-3 mb-6 min-h-5 text-sm" aria-live="polite">
+        <p v-if="listening" class="text-[#1b1b18]">
+            <span class="font-medium text-[#F53003]">Listening…</span>
+            <span v-if="heard" class="italic"> “{{ heard }}”</span>
+        </p>
+        <p v-else-if="sending" class="text-[#706f6c]">
+            Working on “{{ heard }}”…
+        </p>
+        <p v-else-if="voiceError" class="text-[#F53003]">{{ voiceError }}</p>
+        <p
+            v-else-if="result"
+            class="flex items-center gap-2 rounded-lg border px-3 py-2"
+            :class="result.ok ? 'border-emerald-200 bg-emerald-50 text-emerald-900' : 'border-[#F53003]/30 bg-[#F53003]/5'"
+        >
+            <span aria-hidden="true">{{ result.ok ? '✓' : '?' }}</span>
+            <span>
+                {{ result.message }}
+                <span class="text-xs opacity-60">— you said “{{ result.transcript }}”</span>
+            </span>
+        </p>
+        <p v-else class="text-xs text-[#a1a09a]">
+            Tap the mic and say “buy milk”, “complete buy milk” or “I checked my email”.
+        </p>
+    </div>
 
     <section class="rounded-lg border border-[#e3e3e0] bg-white shadow-sm">
         <TodoFooter
