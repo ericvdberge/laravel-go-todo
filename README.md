@@ -28,7 +28,9 @@ sample todos and the app key are created automatically.
 ## Dictating todos
 
 Click the microphone next to the new-todo field, say the todo, and click again. The text lands in the field, so you can
-correct it before you add it. Dutch, English and 23 other European languages are recognised without picking one.
+correct it before you add it. The search page has the same button. Dutch, English and 23 other European languages are recognised without picking one.
+
+<img src="docs/screenshots/dictate-todo.png" alt="A dictated todo in the new-todo field" width="450"> <img src="docs/screenshots/dictate-search.png" alt="A dictated search" width="450">
 
 Speech is turned into text in its own container, like the embeddings: NVIDIA's
 [Parakeet TDT 0.6B v3](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3) (as

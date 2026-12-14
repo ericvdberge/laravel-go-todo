@@ -3,7 +3,9 @@ import { Head, router } from '@inertiajs/vue3';
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 
 import BufferedScroll from '@/components/BufferedScroll.vue';
+import MicButton from '@/components/MicButton.vue';
 import TodoList from '@/components/todos/TodoList.vue';
+import { useDictation } from '@/composables/useDictation';
 import { useTodos } from '@/composables/useTodos';
 import AppLayout from '@/layouts/AppLayout.vue';
 import type { SearchMode, SimplePage, Todo } from '@/types/todo';
@@ -25,6 +27,10 @@ const { toggle, rename, remove } = useTodos({ reload: { except: ['results', 'not
 const q = ref(props.q);
 const mode = ref<SearchMode>(props.mode);
 const searching = ref(false);
+
+// A spoken query replaces the typed one, and searches like typing does.
+const dictation = useDictation((text) => (q.value = text.replace(/[.!?]+$/, '')));
+const { state: dictating, error: dictationError } = dictation;
 
 const modes: { value: SearchMode; label: string; hint: string }[] = [
     { value: 'hybrid', label: 'Hybrid', hint: 'Words and meaning, merged' },
@@ -76,15 +82,20 @@ const empty = computed(() => (props.q.trim() ? `No todos match “${props.q.trim
     </header>
 
     <form class="mb-4" role="search" @submit.prevent="search(0)">
-        <input
-            v-model="q"
-            type="search"
-            name="q"
-            placeholder="Search todos, e.g. “groceries”"
-            autofocus
-            autocomplete="off"
-            class="w-full rounded-lg border border-[#e3e3e0] bg-white px-4 py-2.5 shadow-sm outline-none focus:border-[#F53003] focus:ring-2 focus:ring-[#F53003]/20"
-        />
+        <div class="flex gap-2">
+            <input
+                v-model="q"
+                type="search"
+                name="q"
+                placeholder="Search todos, e.g. “groceries”"
+                autofocus
+                autocomplete="off"
+                class="min-w-0 flex-1 rounded-lg border border-[#e3e3e0] bg-white px-4 py-2.5 shadow-sm outline-none focus:border-[#F53003] focus:ring-2 focus:ring-[#F53003]/20"
+            />
+            <MicButton v-if="dictation.supported" :state="dictating" @toggle="dictation.toggle" />
+        </div>
+        <p v-if="dictationError" class="mt-2 text-sm text-[#F53003]">{{ dictationError }}</p>
+        <p v-else-if="dictating === 'recording'" class="mt-2 text-sm text-[#706f6c]">Listening… click the button again when you're done.</p>
     </form>
 
     <div class="mb-6 flex items-center justify-between gap-3">

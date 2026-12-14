@@ -2,7 +2,7 @@ import { onBeforeUnmount, ref } from 'vue';
 
 import { toWav } from '@/lib/wav';
 
-type DictationState = 'idle' | 'recording' | 'transcribing';
+export type DictationState = 'idle' | 'recording' | 'transcribing';
 
 // A todo is a sentence, not a speech: stop by ourselves after this long.
 const MAX_SECONDS = 30;

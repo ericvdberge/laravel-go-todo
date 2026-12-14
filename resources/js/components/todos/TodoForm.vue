@@ -2,6 +2,7 @@
 import type { InertiaForm } from '@inertiajs/vue3';
 import { useTemplateRef } from 'vue';
 
+import MicButton from '@/components/MicButton.vue';
 import { useDictation } from '@/composables/useDictation';
 
 const props = defineProps<{ form: InertiaForm<{ title: string }> }>();
@@ -11,7 +12,8 @@ const input = useTemplateRef<HTMLInputElement>('input');
 
 // The dictated text goes into the field, not straight into the list, so it can
 // be corrected before it's added.
-const dictation = useDictation((text) => {
+const dictation = useDictation((spoken) => {
+    const text = spoken.replace(/\.$/, ''); // Parakeet ends a sentence with a period; a todo doesn't
     props.form.title = props.form.title.trim() ? `${props.form.title.trim()} ${text}` : text;
     input.value?.focus();
 });
@@ -30,33 +32,7 @@ const { state, error } = dictation;
                 autofocus
                 class="min-w-0 flex-1 rounded-lg border border-[#e3e3e0] bg-white px-4 py-2.5 shadow-sm outline-none focus:border-[#F53003] focus:ring-2 focus:ring-[#F53003]/20"
             />
-            <button
-                v-if="dictation.supported"
-                type="button"
-                :disabled="state === 'transcribing'"
-                :aria-label="state === 'recording' ? 'Stop dictating' : 'Dictate a todo'"
-                :title="state === 'recording' ? 'Stop dictating' : 'Dictate a todo'"
-                :aria-pressed="state === 'recording'"
-                class="flex w-11 items-center justify-center rounded-lg border shadow-sm disabled:opacity-50"
-                :class="
-                    state === 'recording'
-                        ? 'animate-pulse border-[#F53003] bg-[#F53003] text-white'
-                        : 'border-[#e3e3e0] bg-white text-[#706f6c] hover:text-[#1b1b18]'
-                "
-                @click="dictation.toggle"
-            >
-                <svg v-if="state === 'transcribing'" class="size-5 animate-spin" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                    <circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="2.5" opacity="0.25" />
-                    <path d="M21 12a9 9 0 0 0-9-9" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" />
-                </svg>
-                <svg v-else-if="state === 'recording'" class="size-4" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-                    <rect x="5" y="5" width="14" height="14" rx="2" />
-                </svg>
-                <svg v-else class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
-                    <rect x="9" y="3" width="6" height="12" rx="3" />
-                    <path d="M5 11a7 7 0 0 0 14 0M12 18v3" />
-                </svg>
-            </button>
+            <MicButton v-if="dictation.supported" :state="state" @toggle="dictation.toggle" />
             <button
                 type="submit"
                 :disabled="form.processing"

@@ -61,13 +61,18 @@ services:
       - embeddings-models:/data
 
   # Speech to text for dictating todos: NVIDIA's Parakeet TDT 0.6B v3 (25 European languages including
-  # Dutch, CPU only, about a quarter of a second for a short clip) behind speaches, which serves an
+  # Dutch, CPU only, about a third of a second for a short clip) behind speaches, which serves an
   # OpenAI-compatible POST /v1/audio/transcriptions. speaches 0.9 is still a release candidate; it's the
-  # first version that runs Parakeet. It downloads the model (~2.4 GB) on first start, before it listens,
-  # and keeps it in the transcription-models volume.
+  # first version that runs Parakeet. The model (~2.4 GB) is downloaded on first start, before speaches
+  # listens, and kept in the transcription-models volume.
   transcription:
     image: ghcr.io/speaches-ai/speaches:0.9.0-rc.3-cpu
+    # speaches' own download (PRELOAD_MODELS) leaves out Parakeet's weights (encoder-model.onnx.data),
+    # which the first transcription would then fetch: 2.3 GB while the user waits. So download the whole
+    # model first (but the int8 copies, which speaches doesn't use).
+    command: ["sh", "-c", "hf download \"$$MODEL\" --exclude '*.int8.onnx' --quiet && exec uvicorn --factory speaches.main:create_app"]
     environment:
+      MODEL: ${TRANSCRIPTION_MODEL:-istupakov/parakeet-tdt-0.6b-v3-onnx}
       PRELOAD_MODELS: '["${TRANSCRIPTION_MODEL:-istupakov/parakeet-tdt-0.6b-v3-onnx}"]'
       ENABLE_UI: "false"
       LOG_LEVEL: info
