@@ -2,6 +2,7 @@ package feature_test
 
 import (
 	"errors"
+	"fmt"
 	"net/url"
 	"slices"
 	"strings"
@@ -30,7 +31,7 @@ func TestTheAssistantIsShownTheTodosTheToolsAndWhatWasSaid(t *testing.T) {
 
 	say(client, assistant, "I checked my email")
 
-	if !strings.Contains(assistant.Input, `"title":"Check my email"`) || !strings.HasSuffix(assistant.Input, `The user said: "I checked my email"`) {
+	if !strings.Contains(assistant.Input, fmt.Sprintf("%d: Check my email [open]", todo.ID)) || !strings.HasSuffix(assistant.Input, `The user said: "I checked my email"`) {
 		t.Errorf("the assistant was asked:\n%s", assistant.Input)
 	}
 	if want := []string{"add_todo", "complete_todo", "reopen_todo", "delete_todo"}; !slices.Equal(assistant.Tools, want) {

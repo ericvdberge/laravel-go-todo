@@ -19,6 +19,7 @@ import (
 	"go.laravel.com/search"
 
 	"app/bootstrap"
+	"app/handlers/voice"
 	"app/models"
 )
 
@@ -116,6 +117,29 @@ func embedInBackground() {
 			}
 			if attempt%12 == 0 { // every minute or so, not every try
 				slog.Warn("todos aren't embedded yet; retrying until the embedding model is up", "error", err)
+			}
+			time.Sleep(5 * time.Second)
+		}
+	}()
+}
+
+// warmAssistantInBackground has the voice assistant read its instructions
+// once at start, so the first voice command is as quick as the rest. The
+// model may still be downloading on a first start, so it retries until it
+// answers.
+func warmAssistantInBackground() {
+	if os.Getenv("WARM_ASSISTANT_ON_START") != "true" {
+		return
+	}
+
+	go func() {
+		for attempt := 0; ; attempt++ {
+			err := withApp(func(ctx context.Context, _ *laravel.App) error { return voice.Warm(ctx) })
+			if err == nil {
+				return
+			}
+			if attempt%12 == 0 { // every minute or so, not every try
+				slog.Warn("the voice assistant isn't up yet; retrying until it answers", "error", err)
 			}
 			time.Sleep(5 * time.Second)
 		}

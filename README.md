@@ -5,7 +5,7 @@ pgvector and semantic search.
 
 ![screenshot](screenshot.png)
 
-▶️ **[Watch the demo video](demo.mp4)** (with sound): adding todos by typing and by voice, completing and reopening
+▶️ **[Watch the demo video](demo.mp4)** (real time, with sound): adding todos by typing and by voice, completing and reopening
 them by voice, text, semantic and voice search, and the stats page.
 
 ## Setup
@@ -20,7 +20,8 @@ docker compose up -d --build
 
 Open **http://localhost:8000**.
 
-The first start takes a few minutes, while the embedding model (~470 MB) and the assistant model (~2.5 GB) download.
+The first start takes a few minutes, while the embedding model (~470 MB) and the assistant model (~1 GB) download from
+Hugging Face.
 Until they're ready, search uses plain text matching and voice commands say the assistant is unavailable. Tables,
 sample todos and the app key are created automatically.
 
@@ -35,13 +36,18 @@ call the dentist after all”, “forget about the pottery class”. The browser
 Safari). Then:
 
 1. The todos closest in meaning to what you said are looked up by their embeddings (pgvector).
-2. A small local language model, **Qwen3 4B Instruct** on llama.cpp (the `assistant` container), is shown those todos
-   and calls one tool: `add_todo(title)`, `complete_todo(id)`, `reopen_todo(id)` or `delete_todo(id)`.
-3. The app runs it, and says what it did under the form.
+2. A small local language model is shown those todos and calls one tool: `add_todo(title)`, `complete_todo(id)`,
+   `reopen_todo(id)` or `delete_todo(id)`.
+3. The app runs it, and says what it did (and how long it took) under the form.
 
-No phrases are hardcoded: the model decides what a sentence means, in English, Dutch or any language it speaks. It
-answers in ~4 s on a 4-core CPU. `ASSISTANT_URL` can point at any OpenAI-compatible API with tool calling instead
-(Ollama, OpenAI). The mic on the search page searches by voice.
+No phrases are hardcoded: the model decides what a sentence means, in English, Dutch or any language it speaks.
+
+The model is a Hugging Face model, like the embeddings: `ASSISTANT_MODEL` (default
+[`unsloth/Qwen3-1.7B-GGUF:Q4_0`](https://huggingface.co/unsloth/Qwen3-1.7B-GGUF)) is downloaded on first start and
+served by llama.cpp in the `assistant` container. A command takes ~1.5–2 s on three cores of a 2.3 GHz server CPU, and
+the app warms the model up at start, so the first command is as quick as the rest. A bigger model, such as
+`unsloth/Qwen3-4B-Instruct-2507-GGUF:Q4_0`, misreads fewer commands but takes twice as long. `ASSISTANT_URL` can point
+at any OpenAI-compatible API with tool calling instead (Ollama, OpenAI). The mic on the search page searches by voice.
 
 ## Image size
 

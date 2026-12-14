@@ -17,7 +17,7 @@ const props = defineProps<{ todos: CursorPage<Todo>; counts: TodoCounts; filter:
 
 const { newTodo, add, toggle, rename, remove, clearCompleted } = useTodos();
 const { filter } = useTodoFilter(() => props.filter);
-const { supported: voice, listening, heard, sending, error: voiceError, result, toggle: talk } = useVoiceCommands();
+const { supported: voice, listening, heard, sending, error: voiceError, result, seconds, toggle: talk } = useVoiceCommands();
 
 const empty = computed(() => (props.counts.total ? 'Nothing here.' : 'No todos yet — add one above.'));
 </script>
@@ -55,7 +55,7 @@ const empty = computed(() => (props.counts.total ? 'Nothing here.' : 'No todos y
             <span aria-hidden="true">{{ result.ok ? '✓' : '?' }}</span>
             <span>
                 {{ result.message }}
-                <span class="text-xs opacity-60">— you said “{{ result.transcript }}”</span>
+                <span class="text-xs opacity-60">— you said “{{ result.transcript }}” · {{ seconds.toFixed(1) }} s</span>
             </span>
         </p>
         <p v-else class="text-xs text-[#a1a09a]">

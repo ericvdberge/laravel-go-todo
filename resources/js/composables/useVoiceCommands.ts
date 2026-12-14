@@ -21,6 +21,9 @@ export function useVoiceCommands() {
     const page = usePage();
     const sending = ref(false);
     const result = ref<VoiceResult | null>(null);
+    // seconds is how long the last command took, from speaking to the answer.
+    const seconds = ref(0);
+    let started = 0;
 
     const speech = useSpeech((transcript) => {
         router.post(
@@ -30,8 +33,14 @@ export function useVoiceCommands() {
                 preserveScroll: true,
                 preserveState: true,
                 reset: ['todos'],
-                onStart: () => (sending.value = true),
-                onFinish: () => (sending.value = false),
+                onStart: () => {
+                    started = performance.now();
+                    sending.value = true;
+                },
+                onFinish: () => {
+                    seconds.value = (performance.now() - started) / 1000;
+                    sending.value = false;
+                },
             },
         );
     });
@@ -49,5 +58,5 @@ export function useVoiceCommands() {
     );
     onBeforeUnmount(() => clearTimeout(timer));
 
-    return { ...speech, sending, result };
+    return { ...speech, sending, result, seconds };
 }

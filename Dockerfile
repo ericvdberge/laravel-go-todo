@@ -38,6 +38,7 @@ ENV APP_ENV=production \
     MIGRATE_ON_START=true \
     SEED_ON_START=true \
     EMBED_ON_START=true \
+    WARM_ASSISTANT_ON_START=true \
     APP_KEY_FILE=/app/storage/app_key \
     TMPDIR=/tmp
 COPY --from=app --chown=65532:65532 --chmod=1777 /out/tmp /tmp

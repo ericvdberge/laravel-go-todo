@@ -23,7 +23,8 @@ func New(env *config.Env, app *laravel.App) Services {
 				option.WithAPIKey(env.String("ASSISTANT_API_KEY", "")),
 				option.WithMaxRetries(0),
 			),
-			Model: env.String("ASSISTANT_MODEL", "qwen3-4b-instruct-2507"),
+			// llama.cpp serves the model it was started with, whatever this says.
+			Model: env.String("ASSISTANT_MODEL", "unsloth/Qwen3-1.7B-GGUF:Q4_0"),
 		},
 	}
 }

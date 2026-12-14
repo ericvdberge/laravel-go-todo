@@ -13,6 +13,7 @@ services:
       EMBEDDING_URL: http://embeddings/v1
       EMBEDDING_MODEL: ${EMBEDDING_MODEL:-sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2}
       ASSISTANT_URL: http://assistant/v1
+      ASSISTANT_MODEL: ${ASSISTANT_MODEL:-unsloth/Qwen3-1.7B-GGUF:Q4_0}
     volumes:
       - app-storage:/app/storage
     depends_on:
@@ -59,26 +60,17 @@ services:
     volumes:
       - embeddings-models:/data
 
-  # A small language model that turns spoken commands into tool calls (add, complete, reopen or delete
-  # a todo): Qwen3 4B Instruct 2507 (~2.5 GB, CPU only, multilingual) behind llama.cpp's server, which
-  # serves an OpenAI-compatible POST /v1/chat/completions with tool calling. Downloaded from Hugging Face
-  # on first start and kept in the assistant-models volume. Any GGUF model with tool calling works: set
-  # ASSISTANT_HF_REPO and ASSISTANT_HF_FILE. Smaller models (Qwen2.5 1.5B/3B) answer faster but misread
-  # more commands, sometimes changing the wrong todo.
+  # A small language model that turns spoken commands into tool calls (add, complete, reopen or delete a todo):
+  # Qwen3 1.7B (~1 GB, CPU only, multilingual), a Hugging Face model like the embeddings', behind llama.cpp's
+  # server, which serves an OpenAI-compatible POST /v1/chat/completions with tool calling. llama.cpp is the
+  # fastest way to run a model like this on a CPU: ~1.5 s a command on 4 slow server cores, less on a laptop.
+  # The model is downloaded from Hugging Face on first start and kept in the assistant-models volume. Any GGUF
+  # model with tool calling works, as `<repo>:<quant>`, e.g. ASSISTANT_MODEL=unsloth/Qwen3-4B-Instruct-2507-GGUF:Q4_0
+  # misreads fewer commands but takes twice as long.
   assistant:
     image: ghcr.io/ggml-org/llama.cpp:server
-    command:
-      - --hf-repo
-      - ${ASSISTANT_HF_REPO:-unsloth/Qwen3-4B-Instruct-2507-GGUF}
-      - --hf-file
-      - ${ASSISTANT_HF_FILE:-Qwen3-4B-Instruct-2507-Q4_K_M.gguf}
-      - --jinja
-      - --ctx-size
-      - "4096"
-      - --host
-      - 0.0.0.0
-      - --port
-      - "80"
+    # --reasoning-budget 0: answer at once, without thinking first (Qwen3 can do both).
+    command: ["-hf", "${ASSISTANT_MODEL:-unsloth/Qwen3-1.7B-GGUF:Q4_0}", "--jinja", "--reasoning-budget", "0", "--ctx-size", "4096", "--host", "0.0.0.0", "--port", "80"]
     environment:
       LLAMA_CACHE: /models
     # Published so `go run .` on the host can use it too (ASSISTANT_URL in .env.example).

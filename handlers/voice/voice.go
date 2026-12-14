@@ -6,6 +6,7 @@
 package voice
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"log/slog"
@@ -27,15 +28,16 @@ const (
 	instructions = `You manage the user's todo list by calling tools. They talk to you, and speech recognition may mishear a word.
 Always answer with exactly one tool call, never with text: pick the tool that does what they mean.`
 
-	// message shows the model the todos the command may be about, then the
-	// command. Saying what the todos are for keeps a small model from mixing
-	// their words into a new todo's title.
-	message = "Existing todos, for complete_todo, reopen_todo and delete_todo:\n%s\n\nThe user said: %q"
+	// message shows the model the todos the command may be about, one per
+	// line as "id: title [open|done]", then the command. Few words keep the
+	// model fast; saying what the todos are for keeps it from mixing their
+	// words into a new todo's title.
+	message = "Existing todos (id: title [state]), for complete_todo, reopen_todo and delete_todo:\n%s\n\nThe user said: %q"
 
 	// relevant is how many of the todos closest in meaning to what was said
 	// the model is shown. Without embeddings, it is shown the `recent`
 	// latest todos instead.
-	relevant = 8
+	relevant = 5
 	recent   = 30
 	// minSimilarity leaves out todos unrelated to what was said. It is low:
 	// the model, not the cutoff, decides which todo is meant.
@@ -74,25 +76,7 @@ func run(r *web.Request, transcript string) (result, error) {
 	if err != nil {
 		return result{}, err
 	}
-	lines := make([]string, len(todos))
-	for i, todo := range todos {
-		line, err := json.Marshal(map[string]any{"id": todo.ID, "title": todo.Title, "done": todo.Completed})
-		if err != nil {
-			return result{}, err
-		}
-		lines[i] = string(line)
-	}
-	if len(lines) == 0 {
-		lines = []string{"(none)"}
-	}
-
-	specs := make([]services.Tool, len(tools))
-	for i, t := range tools {
-		specs[i] = t.spec
-	}
-
-	input := fmt.Sprintf(message, strings.Join(lines, "\n"), transcript)
-	call, err := services.From(r).Assistant.CallTool(r, instructions, input, specs)
+	call, err := services.From(r).Assistant.CallTool(r, instructions, prompt(todos, transcript), specs())
 	if err != nil {
 		slog.WarnContext(r, "the assistant couldn't interpret a voice command", "error", err)
 
@@ -112,6 +96,40 @@ func run(r *web.Request, transcript string) (result, error) {
 	}
 
 	return result{Message: fmt.Sprintf("The assistant called %s, which isn't one of its tools.", call.Name)}, nil
+}
+
+// Warm has the assistant read its instructions and tools once, throwing the
+// answer away, so the model server has them processed before the first real
+// command (it reuses that work for every command after).
+func Warm(ctx context.Context) error {
+	_, err := services.From(ctx).Assistant.CallTool(ctx, instructions, prompt(nil, "hello"), specs())
+
+	return err
+}
+
+func prompt(todos []models.Todo, transcript string) string {
+	lines := make([]string, len(todos))
+	for i, todo := range todos {
+		state := "open"
+		if todo.Completed {
+			state = "done"
+		}
+		lines[i] = fmt.Sprintf("%d: %s [%s]", todo.ID, todo.Title, state)
+	}
+	if len(lines) == 0 {
+		lines = []string{"(none)"}
+	}
+
+	return fmt.Sprintf(message, strings.Join(lines, "\n"), transcript)
+}
+
+func specs() []services.Tool {
+	specs := make([]services.Tool, len(tools))
+	for i, t := range tools {
+		specs[i] = t.spec
+	}
+
+	return specs
 }
 
 // candidates are the todos closest in meaning to what was said. Without
