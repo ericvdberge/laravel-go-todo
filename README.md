@@ -42,10 +42,16 @@ Safari). Then:
 
 No phrases are hardcoded: the model decides what a sentence means, in English, Dutch or any language it speaks.
 
+The app starts on this while you are still talking. When you pause for 0.4 s, the words so far go to `POST
+/voice/plans`, which runs steps 1 and 2 and keeps the tool call it gets (for 30 s, changing nothing). The browser
+takes a moment more to decide you have finished; if the final sentence is the one that was planned, step 3 uses that
+tool call instead of asking the model again. A plan for words you went on from is cancelled.
+
 The model is a Hugging Face model, like the embeddings: `ASSISTANT_MODEL` (default
 [`unsloth/Qwen3-1.7B-GGUF:Q4_0`](https://huggingface.co/unsloth/Qwen3-1.7B-GGUF)) is downloaded on first start and
-served by llama.cpp in the `assistant` container. A command takes ~1.5–2 s on three cores of a 2.3 GHz server CPU, and
-the app warms the model up at start, so the first command is as quick as the rest. A bigger model, such as
+served by llama.cpp in the `assistant` container. The model takes ~1.5 s a command on three cores of a 2.3 GHz server
+CPU; with the head start, a command is done ~2 s after you stop talking, instead of ~2.4 s. The app warms the model up
+at start, so the first command is as quick as the rest. A bigger model, such as
 `unsloth/Qwen3-4B-Instruct-2507-GGUF:Q4_0`, misreads fewer commands but takes twice as long. `ASSISTANT_URL` can point
 at any OpenAI-compatible API with tool calling instead (Ollama, OpenAI). The mic on the search page searches by voice.
 

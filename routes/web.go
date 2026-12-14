@@ -11,6 +11,7 @@ import (
 	"app/handlers/stats"
 	"app/handlers/todos"
 	"app/handlers/voice"
+	"app/handlers/voice/plans"
 )
 
 func Web(route *routing.Router, cfg *config.Config) {
@@ -21,6 +22,7 @@ func Web(route *routing.Router, cfg *config.Config) {
 	route.Delete("/todos", todos.DeleteCompleted).Name("todos.delete-completed")
 
 	route.Post("/voice", voice.Post).Name("voice.post")
+	route.Post("/voice/plans", plans.Post).Name("voice.plans.post")
 
 	route.Get("/search", search.Get).Name("search.get")
 	route.Get("/stats", stats.Get).Name("stats.get")

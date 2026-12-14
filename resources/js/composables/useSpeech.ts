@@ -33,9 +33,10 @@ const errors: Record<string, string> = {
 /**
  * useSpeech turns one spoken sentence into text with the browser's own speech
  * recognition (Chrome, Edge, Safari). While the visitor talks, `heard` holds
- * the words so far; when they stop, onResult gets the whole sentence.
+ * the words so far, which onWords also gets; when they stop, onResult gets the
+ * whole sentence.
  */
-export function useSpeech(onResult: (text: string) => void) {
+export function useSpeech(onResult: (text: string) => void, onWords?: (text: string) => void) {
     const Recognition = typeof window === 'undefined' ? undefined : (window.SpeechRecognition ?? window.webkitSpeechRecognition);
     const supported = Recognition !== undefined;
 
@@ -61,7 +62,9 @@ export function useSpeech(onResult: (text: string) => void) {
                 final = event.results[i].isFinal;
             }
             heard.value = text;
-            if (final && text.trim()) onResult(text.trim());
+            if (!text.trim()) return;
+            if (final) onResult(text.trim());
+            else onWords?.(text.trim());
         };
         recognizer.onerror = (event) => {
             if (event.error !== 'aborted') error.value = errors[event.error] ?? `Speech recognition failed (${event.error}).`;

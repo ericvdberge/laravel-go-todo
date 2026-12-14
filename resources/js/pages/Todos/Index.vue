@@ -55,7 +55,7 @@ const empty = computed(() => (props.counts.total ? 'Nothing here.' : 'No todos y
             <span aria-hidden="true">{{ result.ok ? '✓' : '?' }}</span>
             <span>
                 {{ result.message }}
-                <span class="text-xs opacity-60">— you said “{{ result.transcript }}” · {{ seconds.toFixed(1) }} s</span>
+                <span class="text-xs opacity-60">— you said “{{ result.transcript }}” · done {{ seconds.toFixed(1) }} s after you stopped talking</span>
             </span>
         </p>
         <p v-else class="text-xs text-[#a1a09a]">

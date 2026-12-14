@@ -69,8 +69,11 @@ services:
   # misreads fewer commands but takes twice as long.
   assistant:
     image: ghcr.io/ggml-org/llama.cpp:server
-    # --reasoning-budget 0: answer at once, without thinking first (Qwen3 can do both).
-    command: ["-hf", "${ASSISTANT_MODEL:-unsloth/Qwen3-1.7B-GGUF:Q4_0}", "--jinja", "--reasoning-budget", "0", "--ctx-size", "4096", "--host", "0.0.0.0", "--port", "80"]
+    # --reasoning off: answer at once, without thinking first (Qwen3 can do both).
+    # --parallel 1: one request at a time, always reusing the cached instructions. The app plans a command while it
+    # is still being spoken and cancels plans for words that changed; with several slots, those plans would share the
+    # CPU with the one that counts, and a slot that hasn't seen the instructions yet would read them all again.
+    command: ["-hf", "${ASSISTANT_MODEL:-unsloth/Qwen3-1.7B-GGUF:Q4_0}", "--jinja", "--reasoning", "off", "--parallel", "1", "--ctx-size", "4096", "--host", "0.0.0.0", "--port", "80"]
     environment:
       LLAMA_CACHE: /models
     # Published so `go run .` on the host can use it too (ASSISTANT_URL in .env.example).

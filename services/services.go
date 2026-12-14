@@ -2,6 +2,7 @@ package services
 
 import (
 	"context"
+	"time"
 
 	"github.com/openai/openai-go/v3"
 	"github.com/openai/openai-go/v3/option"
@@ -13,6 +14,10 @@ import (
 type Services struct {
 	// Assistant turns spoken commands into tool calls.
 	Assistant ToolCaller
+	// Plans keeps the assistant's answers for a little while, keyed by what
+	// was said, so a command planned while the user was still talking is
+	// carried out without asking the model again.
+	Plans *Memo[ToolCall]
 }
 
 func New(env *config.Env, app *laravel.App) Services {
@@ -26,6 +31,7 @@ func New(env *config.Env, app *laravel.App) Services {
 			// llama.cpp serves the model it was started with, whatever this says.
 			Model: env.String("ASSISTANT_MODEL", "unsloth/Qwen3-1.7B-GGUF:Q4_0"),
 		},
+		Plans: NewMemo[ToolCall](30 * time.Second),
 	}
 }
 

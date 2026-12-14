@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"log/slog"
 	"strings"
+	"unicode"
 
 	"go.laravel.com/inertia"
 	"go.laravel.com/model"
@@ -70,13 +71,35 @@ func Post(r *web.Request) *web.Response {
 	return web.Back()
 }
 
-// run asks the model which tool the transcript calls for, and runs it.
+// Plan asks the model which tool the transcript calls for, without running
+// it. The answer is kept for a little while, so planning what the user said
+// while they were still talking saves Post from asking again: Post, and a
+// Plan for the same words, share the answer, or wait for the one under way.
+func Plan(ctx context.Context, transcript string) (services.ToolCall, error) {
+	return services.From(ctx).Plans.Do(ctx, planKey(transcript), func(ctx context.Context) (services.ToolCall, error) {
+		todos, err := candidates(ctx, transcript)
+		if err != nil {
+			return services.ToolCall{}, err
+		}
+
+		return services.From(ctx).Assistant.CallTool(ctx, instructions, prompt(todos, transcript), specs())
+	})
+}
+
+// planKey is what was said, ignoring case, punctuation and spacing, which
+// speech recognition may change once it settles on the final words.
+func planKey(transcript string) string {
+	return strings.Join(strings.FieldsFunc(strings.ToLower(transcript), func(r rune) bool {
+		return !unicode.IsLetter(r) && !unicode.IsDigit(r)
+	}), " ")
+}
+
+// run asks the model which tool the transcript calls for, and runs it. The
+// plan is used once: saying it again asks the model again, about the todos
+// as they are then.
 func run(r *web.Request, transcript string) (result, error) {
-	todos, err := candidates(r, transcript)
-	if err != nil {
-		return result{}, err
-	}
-	call, err := services.From(r).Assistant.CallTool(r, instructions, prompt(todos, transcript), specs())
+	call, err := Plan(r, transcript)
+	services.From(r).Plans.Forget(planKey(transcript))
 	if err != nil {
 		slog.WarnContext(r, "the assistant couldn't interpret a voice command", "error", err)
 
@@ -135,12 +158,12 @@ func specs() []services.Tool {
 // candidates are the todos closest in meaning to what was said. Without
 // embeddings (SQLite, or the embeddings service is down), they are the most
 // recent todos, open ones first.
-func candidates(r *web.Request, transcript string) ([]models.Todo, error) {
-	todos, err := search.Query[models.Todo](transcript).Semantic().MinSimilarity(minSimilarity).Limit(relevant).Get(r)
+func candidates(ctx context.Context, transcript string) ([]models.Todo, error) {
+	todos, err := search.Query[models.Todo](transcript).Semantic().MinSimilarity(minSimilarity).Limit(relevant).Get(ctx)
 	if err == nil {
 		return todos, nil
 	}
-	slog.WarnContext(r, "semantic search failed, showing the assistant the latest todos", "error", err)
+	slog.WarnContext(ctx, "semantic search failed, showing the assistant the latest todos", "error", err)
 
-	return model.Query[models.Todo]().Scope(models.Ordered).Limit(recent).Get(r)
+	return model.Query[models.Todo]().Scope(models.Ordered).Limit(recent).Get(ctx)
 }

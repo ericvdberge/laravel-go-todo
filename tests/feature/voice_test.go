@@ -110,3 +110,43 @@ func TestAVoiceCommandNeedsATranscript(t *testing.T) {
 
 	client.From("/").Post("/voice", url.Values{"transcript": {""}}).AssertInvalid("transcript")
 }
+
+func TestACommandPlannedWhileTalkingIsCarriedOutWithoutAskingAgain(t *testing.T) {
+	client := tests.New(t)
+	assistant := tests.Calls("add_todo", map[string]any{"title": "Call mom"})
+	services.From(client.Context()).Assistant = assistant
+
+	client.Post("/voice/plans", url.Values{"transcript": {"remind me to call mom"}}).AssertNoContent()
+	client.AssertDatabaseCount("todos", 0) // planning changes nothing
+
+	// The final words differ only in case and punctuation.
+	say(client, assistant, "Remind me to call mom.").AssertFlash("voice.message", "Added “Call mom”")
+	if n := assistant.Asked.Load(); n != 1 {
+		t.Errorf("the assistant was asked %d times, want once", n)
+	}
+
+	// Saying it again asks again: a plan is used once.
+	say(client, assistant, "Remind me to call mom.")
+	if n := assistant.Asked.Load(); n != 2 {
+		t.Errorf("the assistant was asked %d times, want twice", n)
+	}
+}
+
+func TestAPlanForOtherWordsIsNotUsed(t *testing.T) {
+	client := tests.New(t)
+	assistant := tests.Calls("add_todo", map[string]any{"title": "Call mom"})
+	services.From(client.Context()).Assistant = assistant
+
+	client.Post("/voice/plans", url.Values{"transcript": {"remind me to"}}).AssertNoContent()
+	say(client, assistant, "remind me to call mom")
+
+	if n := assistant.Asked.Load(); n != 2 {
+		t.Errorf("the assistant was asked %d times, want twice", n)
+	}
+}
+
+func TestAPlanNeedsATranscript(t *testing.T) {
+	client := tests.New(t)
+
+	client.Post("/voice/plans", url.Values{"transcript": {""}}).AssertInvalid("transcript")
+}

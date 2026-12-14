@@ -1,6 +1,7 @@
 import { router, usePage } from '@inertiajs/vue3';
 import { onBeforeUnmount, ref, watch } from 'vue';
 
+import { usePlanAhead } from '@/composables/usePlanAhead';
 import { useSpeech } from '@/composables/useSpeech';
 
 // VoiceResult is what the server did with a spoken command (flashed as "voice").
@@ -15,17 +16,27 @@ export interface VoiceResult {
 /**
  * useVoiceCommands sends each spoken sentence to the server, which adds a
  * todo or completes, reopens or deletes the one it names, and shows what it
- * did in `result` for a few seconds.
+ * did in `result` for a few seconds. The server starts working out the
+ * command while it is still being spoken (see usePlanAhead).
  */
 export function useVoiceCommands() {
     const page = usePage();
     const sending = ref(false);
     const result = ref<VoiceResult | null>(null);
-    // seconds is how long the last command took, from speaking to the answer.
+    // seconds is how long the last command took to carry out, from the moment
+    // the last word was heard: about when the visitor stopped talking.
     const seconds = ref(0);
-    let started = 0;
+    let lastWord = 0;
+    const plan = usePlanAhead();
+
+    const words = (text: string) => {
+        lastWord = performance.now();
+        plan.words(text);
+    };
 
     const speech = useSpeech((transcript) => {
+        if (!lastWord) lastWord = performance.now();
+        plan.finish(transcript);
         router.post(
             '/voice',
             { transcript },
@@ -33,17 +44,15 @@ export function useVoiceCommands() {
                 preserveScroll: true,
                 preserveState: true,
                 reset: ['todos'],
-                onStart: () => {
-                    started = performance.now();
-                    sending.value = true;
-                },
+                onStart: () => (sending.value = true),
                 onFinish: () => {
-                    seconds.value = (performance.now() - started) / 1000;
+                    seconds.value = (performance.now() - lastWord) / 1000;
+                    lastWord = 0;
                     sending.value = false;
                 },
             },
         );
-    });
+    }, words);
 
     let timer: ReturnType<typeof setTimeout> | undefined;
     watch(
@@ -56,7 +65,10 @@ export function useVoiceCommands() {
         },
         { immediate: true },
     );
-    onBeforeUnmount(() => clearTimeout(timer));
+    onBeforeUnmount(() => {
+        clearTimeout(timer);
+        plan.cancel();
+    });
 
     return { ...speech, sending, result, seconds };
 }

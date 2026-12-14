@@ -56,14 +56,40 @@ func (a *Assistant) CallTool(ctx context.Context, instructions, input string, to
 		}))
 	}
 
-	res, err := a.Client.Chat.Completions.New(ctx, params)
-	if err != nil {
+	// Streamed, so that when ctx ends (a plan for words the visitor went on
+	// from) the server stops at the next token instead of finishing the
+	// answer, and so that the answer can be used the moment its arguments
+	// are complete.
+	stream := a.Client.Chat.Completions.NewStreaming(ctx, params)
+	defer stream.Close()
+
+	var acc openai.ChatCompletionAccumulator
+	for stream.Next() {
+		acc.AddChunk(stream.Current())
+		if call, ok := complete(acc); ok {
+			return call, nil
+		}
+	}
+	if err := stream.Err(); err != nil {
 		return ToolCall{}, err
 	}
-	if len(res.Choices) == 0 || len(res.Choices[0].Message.ToolCalls) == 0 {
-		return ToolCall{}, errors.New("assistant: the model called no tool")
+	if call, ok := complete(acc); ok {
+		return call, nil
 	}
-	call := res.Choices[0].Message.ToolCalls[0].Function
 
-	return ToolCall{Name: call.Name, Arguments: json.RawMessage(call.Arguments)}, nil
+	return ToolCall{}, errors.New("assistant: the model called no tool")
+}
+
+// complete returns the tool call in acc once its name and arguments are all
+// there.
+func complete(acc openai.ChatCompletionAccumulator) (ToolCall, bool) {
+	if len(acc.Choices) == 0 || len(acc.Choices[0].Message.ToolCalls) == 0 {
+		return ToolCall{}, false
+	}
+	call := acc.Choices[0].Message.ToolCalls[0].Function
+	if call.Name == "" || !json.Valid([]byte(call.Arguments)) {
+		return ToolCall{}, false
+	}
+
+	return ToolCall{Name: call.Name, Arguments: json.RawMessage(call.Arguments)}, true
 }

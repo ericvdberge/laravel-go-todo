@@ -3,6 +3,7 @@ package tests
 import (
 	"context"
 	"encoding/json"
+	"sync/atomic"
 
 	"app/services"
 )
@@ -15,6 +16,8 @@ type FakeAssistant struct {
 
 	Input string
 	Tools []string
+	// Asked counts the questions the assistant was asked.
+	Asked atomic.Int32
 }
 
 // Calls returns a FakeAssistant that calls the named tool with args.
@@ -25,7 +28,9 @@ func Calls(name string, args map[string]any) *FakeAssistant {
 }
 
 func (f *FakeAssistant) CallTool(_ context.Context, _, input string, tools []services.Tool) (services.ToolCall, error) {
+	f.Asked.Add(1)
 	f.Input = input
+	f.Tools = nil
 	for _, t := range tools {
 		f.Tools = append(f.Tools, t.Name)
 	}
