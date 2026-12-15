@@ -17,7 +17,25 @@ const props = defineProps<{ todos: CursorPage<Todo>; counts: TodoCounts; filter:
 
 const { newTodo, add, toggle, rename, remove, clearCompleted } = useTodos();
 const { filter } = useTodoFilter(() => props.filter);
-const { supported: voice, listening, transcribing, heard, sending, error: voiceError, result, seconds, toggle: talk } = useVoiceCommands();
+const {
+    supported: voice,
+    listening,
+    starting,
+    transcribing,
+    heard,
+    heardBy,
+    recordingUrl,
+    sending,
+    error: voiceError,
+    result,
+    seconds,
+    toggle: talk,
+} = useVoiceCommands();
+
+// play plays the last recording, to hear what the speech model was given.
+function play() {
+    void new Audio(recordingUrl.value).play();
+}
 
 const empty = computed(() => (props.counts.total ? 'Nothing here.' : 'No todos yet — add one above.'));
 </script>
@@ -33,20 +51,24 @@ const empty = computed(() => (props.counts.total ? 'Nothing here.' : 'No todos y
     <TodoForm
         :form="newTodo"
         :voice="voice"
-        :listening="listening"
+        :listening="listening || starting"
         @submit="add"
         @voice="talk"
     />
 
     <div v-if="voice" class="-mt-3 mb-6 min-h-5 text-sm" aria-live="polite">
-        <p v-if="listening" class="text-[#1b1b18]">
+        <p v-if="starting" class="text-[#706f6c]">Starting the microphone…</p>
+        <p v-else-if="listening" class="text-[#1b1b18]">
             <span class="font-medium text-[#F53003]">Listening…</span>
             <span v-if="heard" class="italic"> “{{ heard }}”</span>
         </p>
         <p v-else-if="transcribing || sending" class="text-[#706f6c]">
             Working on {{ heard ? `“${heard}”` : 'it' }}…
         </p>
-        <p v-else-if="voiceError" class="text-[#F53003]">{{ voiceError }}</p>
+        <p v-else-if="voiceError" class="text-[#F53003]">
+            {{ voiceError }}
+            <button v-if="heardBy === 'server' && recordingUrl" type="button" class="text-xs underline" @click="play">▶ play recording</button>
+        </p>
         <p
             v-else-if="result"
             class="flex items-center gap-2 rounded-lg border px-3 py-2"
@@ -55,7 +77,13 @@ const empty = computed(() => (props.counts.total ? 'Nothing here.' : 'No todos y
             <span aria-hidden="true">{{ result.ok ? '✓' : '?' }}</span>
             <span>
                 {{ result.message }}
-                <span class="text-xs opacity-60">— you said “{{ result.transcript }}” · done {{ seconds.toFixed(1) }} s after you stopped talking</span>
+                <span class="text-xs opacity-60">
+                    — {{ heardBy === 'server' ? 'the speech model heard' : 'your browser heard' }} “{{ result.transcript }}”
+                    <button v-if="heardBy === 'server' && recordingUrl" type="button" class="underline hover:opacity-100" @click="play">
+                        ▶ play recording</button
+                    >
+                    · done {{ seconds.toFixed(1) }} s after you stopped talking
+                </span>
             </span>
         </p>
         <p v-else class="text-xs text-[#a1a09a]">

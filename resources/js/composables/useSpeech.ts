@@ -56,8 +56,14 @@ export function useSpeech(onResult: (text: string, endedAt?: number) => void, on
     let recordInstead = !Recognition || (canRecord && localStorage.getItem(RECORD) === '1');
 
     const listening = ref(false);
+    // starting is true while the microphone opens, before it records.
+    const starting = ref(false);
     // transcribing is true while the server turns a recording into text.
     const transcribing = ref(false);
+    // heardBy says what recognized the last sentence: the browser itself, or
+    // the server's speech model, from the recording at recordingUrl.
+    const heardBy = ref<'browser' | 'server'>(recordInstead ? 'server' : 'browser');
+    const recordingUrl = ref('');
     const heard = ref('');
     const error = ref('');
 
@@ -66,7 +72,7 @@ export function useSpeech(onResult: (text: string, endedAt?: number) => void, on
     let switching = false;
 
     function start() {
-        if (listening.value || transcribing.value) return;
+        if (listening.value || starting.value || transcribing.value) return;
         heard.value = '';
         error.value = '';
         if (recordInstead) void startRecording();
@@ -90,8 +96,10 @@ export function useSpeech(onResult: (text: string, endedAt?: number) => void, on
             }
             heard.value = text;
             if (!text.trim()) return;
-            if (final) onResult(text.trim());
-            else onWords?.(text.trim());
+            if (final) {
+                heardBy.value = 'browser';
+                onResult(text.trim());
+            } else onWords?.(text.trim());
         };
         recognizer.onerror = (event) => {
             if (event.error === 'aborted') return;
@@ -135,16 +143,19 @@ export function useSpeech(onResult: (text: string, endedAt?: number) => void, on
     }
 
     async function startRecording() {
-        listening.value = true;
+        starting.value = true;
         try {
             recording = await record({
-                onEnd: () => {
+                onEnd: (audio) => {
                     listening.value = false;
                     transcribing.value = true;
+                    if (recordingUrl.value) URL.revokeObjectURL(recordingUrl.value);
+                    recordingUrl.value = URL.createObjectURL(audio);
                 },
                 onText: (text, endedAt) => {
                     transcribing.value = false;
                     heard.value = text;
+                    heardBy.value = 'server';
                     onResult(text, endedAt);
                 },
                 onError: (code, message) => {
@@ -152,10 +163,12 @@ export function useSpeech(onResult: (text: string, endedAt?: number) => void, on
                     error.value = message ?? errors[code] ?? `Speech recognition failed (${code}).`;
                 },
             });
+            listening.value = true;
         } catch (e) {
-            listening.value = false;
             const denied = e instanceof DOMException && (e.name === 'NotAllowedError' || e.name === 'SecurityError');
             error.value = denied ? errors['not-allowed'] : errors['audio-capture'];
+        } finally {
+            starting.value = false;
         }
     }
 
@@ -172,7 +185,8 @@ export function useSpeech(onResult: (text: string, endedAt?: number) => void, on
     onBeforeUnmount(() => {
         recognizer?.abort();
         recording?.abort();
+        if (recordingUrl.value) URL.revokeObjectURL(recordingUrl.value);
     });
 
-    return { supported, listening, transcribing, heard, error, start, stop, toggle };
+    return { supported, listening, starting, transcribing, heard, heardBy, recordingUrl, error, start, stop, toggle };
 }

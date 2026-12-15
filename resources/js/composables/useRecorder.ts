@@ -14,8 +14,9 @@ export interface Recording {
 }
 
 export interface RecordingEvents {
-    // onEnd is called when the recording ends, before it is transcribed.
-    onEnd(): void;
+    // onEnd is called when the recording ends, before it is transcribed,
+    // with what was recorded.
+    onEnd(audio: Blob): void;
     // onText gets what was said, and when the talking stopped.
     onText(text: string, endedAt: number): void;
     onError(code: string, message?: string): void;
@@ -45,9 +46,18 @@ export async function record(events: RecordingEvents): Promise<Recording> {
     audio.createMediaStreamSource(stream).connect(analyser);
     const samples = new Float32Array(analyser.fftSize);
 
+    // Only now is the microphone recording, which can take a moment (more
+    // with a headset or a dock): the caller says "Listening…" once this
+    // returns, so nobody starts talking before it records.
+    await new Promise<void>((resolve) => {
+        recorder.onstart = () => resolve();
+        recorder.start();
+    });
+
     const started = performance.now();
-    let floor = 0; // the room's own noise, measured in the first moments
-    let floors = 0;
+    // floor is the room's own noise: the quietest it has been. (Not an
+    // average of the first moments: someone may be talking already.)
+    let floor = Infinity;
     let spoke = 0; // how long someone has talked, in ms
     let lastVoice = 0;
     let endedAt = 0; // when the talking stopped
@@ -61,11 +71,9 @@ export async function record(events: RecordingEvents): Promise<Recording> {
         const level = Math.sqrt(sum / samples.length);
         const now = performance.now();
 
-        if (now - started < 250) {
-            floor = (floor * floors + level) / ++floors;
-            return;
-        }
-        if (level > Math.max(floor * 3, 0.01)) {
+        if (level > 1e-4) floor = Math.min(floor, level); // a microphone's first samples can be all zeros
+        if (now - started < 150) return;
+        if (level > Math.max(floor === Infinity ? 0 : floor * 3, 0.01)) {
             spoke += 50;
             lastVoice = now;
         }
@@ -83,15 +91,16 @@ export async function record(events: RecordingEvents): Promise<Recording> {
         recorder.stop();
         stream.getTracks().forEach((track) => track.stop());
         void audio.close();
-        events.onEnd();
     }
 
     recorder.onstop = async () => {
         if (!transcribe) return;
+        const recorded = new Blob(chunks, { type: recorder.mimeType });
+        events.onEnd(recorded);
         if (spoke < 150) return events.onError('no-speech');
 
         const body = new FormData();
-        body.append('audio', new Blob(chunks, { type: recorder.mimeType }), recorder.mimeType.includes('mp4') ? 'command.mp4' : 'command.webm');
+        body.append('audio', recorded, recorder.mimeType.includes('mp4') ? 'command.mp4' : 'command.webm');
         body.append('language', navigator.language || '');
         // The whole recording's length: the speech model reads only that much.
         body.append('seconds', ((stoppedAt - started) / 1000 + 0.2).toFixed(1));
@@ -109,8 +118,6 @@ export async function record(events: RecordingEvents): Promise<Recording> {
             events.onError('server', 'Couldn’t reach the server to transcribe that.');
         }
     };
-
-    recorder.start();
 
     return {
         stop: () => end(performance.now()),
