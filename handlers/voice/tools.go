@@ -37,7 +37,11 @@ var tools = []tool{
 		spec: services.Tool{
 			Name:        "add_todo",
 			Description: "Add a new todo: something the user wants or needs to do.",
-			Parameters:  parameter("title", "string", "The new todo: what the user meant, as a short todo list item starting with a capital letter. Speech recognition may have written a word that sounds the same or alike (by for buy, two for to): write the word that makes sense."),
+			// Asking the model to fix misheard words here made it drop the verb
+			// ("Remind me to buy milk" became "Milk"): 11 of 18 test commands
+			// came out right, against 17 with this, which turns "By milk" into
+			// "Buy milk" all the same.
+			Parameters: parameter("title", "string", "The new todo: what the user said, rephrased as a short todo list item starting with a capital letter."),
 		},
 		run: add,
 	},

@@ -107,7 +107,8 @@ services:
           curl -fL --retry 3 -o "$$model.part" "https://huggingface.co/$${SPEECH_MODEL%/*}/resolve/main/$${SPEECH_MODEL##*/}"
           mv "$$model.part" "$$model"
         fi
-        exec whisper-server -m "$$model" -l auto --convert --inference-path /v1/audio/transcriptions --host 0.0.0.0 --port 80
+        # The app reads Whisper's confidence from verbose_json; without the language probabilities, that is as fast as json.
+        exec whisper-server -m "$$model" -l auto --no-language-probabilities --convert --inference-path /v1/audio/transcriptions --host 0.0.0.0 --port 80
     # Published so `go run .` on the host can use it too (SPEECH_URL in .env.example).
     ports:
       - "127.0.0.1:${SPEECH_PORT:-8084}:80"

@@ -8,6 +8,9 @@ pgvector and semantic search.
 ▶️ **[Watch the demo video](demo.mp4)** (real time, with sound): adding todos by typing and by voice, completing and reopening
 them by voice, text, semantic and voice search, and the stats page.
 
+▶️ **[Watch voice commands with background noise](demo-noise.mp4)** (real time, with sound): people talking and a fan,
+~8 dB quieter than the speaker, with the page recording and Whisper transcribing.
+
 ## Setup
 
 You only need **[Docker](https://docs.docker.com/get-docker/)** (Docker Desktop, or Docker Engine with the compose plugin).
