@@ -7,6 +7,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"unicode"
 
 	"go.laravel.com/httpclient"
 )
@@ -21,11 +22,17 @@ type Speech struct {
 
 // Transcribe returns what was said in audio, a recording of the given length
 // in a language such as "en" or "nl" ("" lets the model guess it, which is
-// slower and goes wrong more often on a few words).
-func (s *Speech) Transcribe(ctx context.Context, audio httpclient.Attachment, language string, seconds float64) (string, error) {
+// slower and goes wrong more often on a few words). context is text the
+// speaker might say words from, such as their todos: Whisper reads it as what
+// came before, which helps it pick between words that sound alike ("buy
+// milk", not "bye milk") in a command too short to tell them apart.
+func (s *Speech) Transcribe(ctx context.Context, audio httpclient.Attachment, language string, seconds float64, context string) (string, error) {
 	form := url.Values{"response_format": {"json"}, "temperature": {"0"}}
 	if language != "" {
 		form.Set("language", language)
+	}
+	if context != "" {
+		form.Set("prompt", context)
 	}
 	if seconds > 0 {
 		form.Set("audio_ctx", strconv.Itoa(AudioContext(seconds)))
@@ -53,6 +60,65 @@ func AudioContext(seconds float64) int {
 // nonSpeech is how Whisper marks what isn't speech: [BLANK_AUDIO], (music)...
 var nonSpeech = regexp.MustCompile(`\[[^\]]*\]|\([^)]*\)|\*[^*]*\*`)
 
+// clean removes what isn't speech, and the phrases Whisper sometimes repeats
+// on a short recording ("by milk, by milk, by milk.").
 func clean(text string) string {
-	return strings.Join(strings.Fields(nonSpeech.ReplaceAllString(text, " ")), " ")
+	text = nonSpeech.ReplaceAllString(text, " ")
+
+	var phrases []string
+	last := ""
+	for phrase := range strings.SplitAfterSeq(strings.ReplaceAll(text, "\n", ","), ",") {
+		for part := range splitSentences(phrase) {
+			key := strings.Join(strings.FieldsFunc(strings.ToLower(part), func(r rune) bool {
+				return !unicode.IsLetter(r) && !unicode.IsDigit(r)
+			}), " ")
+			if key == "" || key == last {
+				continue
+			}
+			last = key
+			phrases = append(phrases, part)
+		}
+	}
+
+	words := strings.Fields(strings.Join(phrases, " "))
+
+	return strings.TrimRight(strings.Join(once(words), " "), ", ")
+}
+
+// once returns words, or its first part if words is that part said over and
+// over ("water the plants water the plants"), as Whisper does on a short
+// recording.
+func once(words []string) []string {
+	key := func(w string) string { return strings.ToLower(strings.TrimRight(w, ".,!?")) }
+	for n := 2; n <= len(words)/2; n++ { // one word said twice can be meant: "bye bye"
+		if len(words)%n != 0 {
+			continue
+		}
+		repeated := true
+		for i := n; i < len(words) && repeated; i++ {
+			repeated = key(words[i]) == key(words[i%n])
+		}
+		if repeated {
+			return words[:n]
+		}
+	}
+
+	return words
+}
+
+// splitSentences splits text after each '.', '!' or '?'.
+func splitSentences(text string) func(yield func(string) bool) {
+	return func(yield func(string) bool) {
+		for {
+			i := strings.IndexAny(text, ".!?")
+			if i < 0 {
+				yield(text)
+				return
+			}
+			if !yield(text[:i+1]) {
+				return
+			}
+			text = text[i+1:]
+		}
+	}
 }

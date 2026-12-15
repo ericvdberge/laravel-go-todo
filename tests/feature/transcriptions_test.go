@@ -9,6 +9,7 @@ import (
 	"go.laravel.com/laraveltest"
 	"go.laravel.com/webtest"
 
+	"app/models"
 	"app/tests"
 )
 
@@ -27,6 +28,9 @@ func record(t *testing.T, client *laraveltest.Client, fields url.Values) *webtes
 
 func TestARecordingIsTranscribedByTheSpeechService(t *testing.T) {
 	client := tests.New(t)
+	create(t, client, &models.Todo{Title: "Buy milk"})
+	create(t, client, &models.Todo{Title: "Call the dentist!"})
+	create(t, client, &models.Todo{Title: "Water the plants", Completed: true})
 	speech := httpclienttest.New(client).Respond("/v1/audio/transcriptions",
 		httpclienttest.JSON(map[string]string{"text": " Remind me to check my email. [BLANK_AUDIO]"}))
 
@@ -38,7 +42,9 @@ func TestARecordingIsTranscribedByTheSpeechService(t *testing.T) {
 	speech.AssertSent(func(req *httpclienttest.Request) bool {
 		form := req.Data()
 		// 1.4 s is 70 of Whisper's 1500 positions, plus 64 of room.
-		return req.HasFile("file", "command.webm") && form["language"] == "nl" && form["audio_ctx"] == "134"
+		return req.HasFile("file", "command.webm") && form["language"] == "nl" && form["audio_ctx"] == "134" &&
+			// The open todos, newest first, help it hear the words in them.
+			form["prompt"] == "Call the dentist. Buy milk."
 	})
 }
 

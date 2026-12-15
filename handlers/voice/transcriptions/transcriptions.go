@@ -8,8 +8,10 @@ import (
 	"net/http"
 	"strings"
 
+	"go.laravel.com/model"
 	"go.laravel.com/web"
 
+	"app/models"
 	"app/services"
 )
 
@@ -24,7 +26,12 @@ func Post(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	text, err := services.From(r).Speech.Transcribe(r, form.Audio.Attachment(), language(form.Language), form.Seconds)
+	todos, err := context(r)
+	if err != nil {
+		return web.Fail(err)
+	}
+
+	text, err := services.From(r).Speech.Transcribe(r, form.Audio.Attachment(), language(form.Language), form.Seconds, todos)
 	if err != nil {
 		slog.WarnContext(r, "couldn't transcribe a voice command", "error", err)
 
@@ -33,6 +40,27 @@ func Post(r *web.Request) *web.Response {
 	}
 
 	return web.JSON(transcription{Text: text})
+}
+
+// contextTodos is how many todos Whisper reads before the recording.
+// Twenty transcribed short commands better than ten, and cost ~0.5 s.
+const contextTodos = 20
+
+// context is the latest open todos, as sentences: the words someone is
+// likely to say, which help Whisper hear "buy milk" rather than "bye milk".
+func context(r *web.Request) (string, error) {
+	titles, err := model.Query[models.Todo]().WhereEq("completed", false).Latest("id").Limit(contextTodos).Pluck[string](r, "title")
+	if err != nil {
+		return "", err
+	}
+
+	var text strings.Builder
+	for _, title := range titles {
+		text.WriteString(strings.TrimRight(strings.TrimSpace(title), ".!?"))
+		text.WriteString(". ")
+	}
+
+	return strings.TrimSpace(text.String()), nil
 }
 
 // language turns a browser language such as "nl-NL" into Whisper's "nl".
