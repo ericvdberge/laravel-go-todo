@@ -1,3 +1,5 @@
+import { cookie } from '@/lib/cookie';
+
 /**
  * usePlanAhead asks the server to work out a spoken command while it is still
  * being spoken. Each time the words so far settle for a moment, they are sent
@@ -69,9 +71,4 @@ function planKey(text: string): string {
         .split(/[^\p{L}\p{N}]+/u)
         .filter(Boolean)
         .join(' ');
-}
-
-function cookie(name: string): string {
-    const match = document.cookie.match(new RegExp(`(?:^|; )${name}=([^;]*)`));
-    return match ? decodeURIComponent(match[1]) : '';
 }

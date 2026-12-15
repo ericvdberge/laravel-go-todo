@@ -34,7 +34,8 @@ export function useVoiceCommands() {
         plan.words(text);
     };
 
-    const speech = useSpeech((transcript) => {
+    const speech = useSpeech((transcript, endedAt) => {
+        if (endedAt) lastWord = endedAt;
         if (!lastWord) lastWord = performance.now();
         plan.finish(transcript);
         router.post(

@@ -20,20 +20,27 @@ docker compose up -d --build
 
 Open **http://localhost:8000**.
 
-The first start takes a few minutes, while the embedding model (~470 MB) and the assistant model (~1 GB) download from
-Hugging Face.
+The first start takes a few minutes, while the embedding model (~470 MB), the assistant model (~1 GB) and the speech
+model (~190 MB) download from Hugging Face.
 Until they're ready, search uses plain text matching and voice commands say the assistant is unavailable. Tables,
 sample todos and the app key are created automatically.
 
 - Stop: `docker compose down` · delete all data too: `docker compose down -v`
-- Port in use? `APP_PORT=8001`, `DB_PORT=5433`, `EMBEDDING_PORT=8081` or `ASSISTANT_PORT=8083` before
-  `docker compose up`.
+- Port in use? `APP_PORT=8001`, `DB_PORT=5433`, `EMBEDDING_PORT=8081`, `ASSISTANT_PORT=8083` or `SPEECH_PORT=8085`
+  before `docker compose up`.
 
 ## Voice
 
 Tap the mic on the todo page and say what you want: “remind me to check my email”, “I checked my email”, “oops, I didn't
-call the dentist after all”, “forget about the pottery class”. The browser turns speech into text (Chrome, Edge,
-Safari). Then:
+call the dentist after all”, “forget about the pottery class”. First the speech becomes text:
+
+- In Chrome, Edge and Safari, the browser's own speech recognition does it, as you talk.
+- Other browsers record what you say, stop when you go quiet, and send the recording to the `speech` container, which
+  transcribes it with Whisper (a Hugging Face model, in your browser's language). Firefox has no speech recognition of
+  its own; Chromium, Brave and Opera have one that can't reach Google's speech service and fails with a “network”
+  error. The first time that happens, the page switches to recording, and remembers it. This takes ~1–2 s longer.
+
+Then:
 
 1. The todos closest in meaning to what you said are looked up by their embeddings (pgvector).
 2. A small local language model is shown those todos and calls one tool: `add_todo(title)`, `complete_todo(id)`,

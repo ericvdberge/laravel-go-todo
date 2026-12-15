@@ -14,6 +14,7 @@ services:
       EMBEDDING_MODEL: ${EMBEDDING_MODEL:-sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2}
       ASSISTANT_URL: http://assistant/v1
       ASSISTANT_MODEL: ${ASSISTANT_MODEL:-unsloth/Qwen3-1.7B-GGUF:Q4_0}
+      SPEECH_URL: http://speech/v1
     volumes:
       - app-storage:/app/storage
     depends_on:
@@ -25,6 +26,8 @@ services:
         condition: service_started
       # Not waited for either: until the model is up, voice commands say the assistant is unavailable.
       assistant:
+        condition: service_started
+      speech:
         condition: service_started
 
   # PostgreSQL 17 with the pgvector extension (the app's migration runs `create extension vector`).
@@ -82,8 +85,38 @@ services:
     volumes:
       - assistant-models:/models
 
+  # Speech to text, for browsers whose own speech recognition doesn't work: Firefox has none, and Chromium, Brave
+  # and Opera have one that can't reach Google's speech service (it fails with a "network" error). Those record the
+  # command and send it here instead. Whisper small (~190 MB, CPU only, 99 languages including Dutch), a Hugging Face
+  # model like the others, behind whisper.cpp's server, which serves an OpenAI-compatible POST /v1/audio/transcriptions
+  # (and uses ffmpeg to read the browser's WebM or MP4). ~1 s for a short command on 3 slow server cores.
+  # The model is downloaded on first start and kept in the speech-models volume. Any ggml Whisper model works, as
+  # `<repo>/<file>`, e.g. SPEECH_MODEL=ggerganov/whisper.cpp/ggml-base-q5_1.bin is three times as fast but mishears more.
+  # On an ARM machine (Apple Silicon, Raspberry Pi), set WHISPER_TAG=main-arm64.
+  speech:
+    image: ghcr.io/ggml-org/whisper.cpp:${WHISPER_TAG:-main}
+    environment:
+      SPEECH_MODEL: ${SPEECH_MODEL:-ggerganov/whisper.cpp/ggml-small-q5_1.bin}
+    # The image runs its command with `bash -c`. $$ is a $ for bash rather than for Compose.
+    command:
+      - |
+        set -e
+        model="/models/$${SPEECH_MODEL//\//--}"
+        if [ ! -f "$$model" ]; then
+          echo "Downloading $$SPEECH_MODEL from Hugging Face..."
+          curl -fL --retry 3 -o "$$model.part" "https://huggingface.co/$${SPEECH_MODEL%/*}/resolve/main/$${SPEECH_MODEL##*/}"
+          mv "$$model.part" "$$model"
+        fi
+        exec whisper-server -m "$$model" -l auto --convert --inference-path /v1/audio/transcriptions --host 0.0.0.0 --port 80
+    # Published so `go run .` on the host can use it too (SPEECH_URL in .env.example).
+    ports:
+      - "127.0.0.1:${SPEECH_PORT:-8084}:80"
+    volumes:
+      - speech-models:/models
+
 volumes:
   app-storage:
   postgres-data:
   embeddings-models:
   assistant-models:
+  speech-models:
