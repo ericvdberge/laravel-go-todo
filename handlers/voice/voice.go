@@ -114,6 +114,7 @@ func run(r *web.Request, transcript string) (result, error) {
 		if err := json.Unmarshal(call.Arguments, &args); err != nil {
 			return result{Message: fmt.Sprintf("The assistant called %s with arguments it can't use: %s", call.Name, call.Arguments)}, nil
 		}
+		args.said = transcript
 
 		return t.run(r, args)
 	}

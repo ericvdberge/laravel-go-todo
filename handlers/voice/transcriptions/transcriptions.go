@@ -4,6 +4,8 @@
 package transcriptions
 
 import (
+	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"strings"
@@ -32,6 +34,12 @@ func Post(r *web.Request) *web.Response {
 	}
 
 	text, err := services.From(r).Speech.Transcribe(r, form.Audio.Attachment(), language(form.Language), form.Seconds, todos)
+	if errors.Is(err, services.ErrUnclear) {
+		return web.JSON(transcription{
+			Text:  text,
+			Error: fmt.Sprintf("Couldn't hear that clearly, it sounded like “%s”. Is there a lot of noise or talking? Try again closer to the microphone.", text),
+		}).WithStatus(http.StatusUnprocessableEntity)
+	}
 	if err != nil {
 		slog.WarnContext(r, "couldn't transcribe a voice command", "error", err)
 

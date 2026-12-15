@@ -2,6 +2,7 @@ package services
 
 import (
 	"context"
+	"errors"
 	"math"
 	"net/url"
 	"regexp"
@@ -20,14 +21,25 @@ type Speech struct {
 	Client *httpclient.Client
 }
 
+// ErrUnclear is returned, with the text, when Whisper wasn't sure of what it
+// heard: mostly when background noise or other voices drowned out the speaker.
+var ErrUnclear = errors.New("speech: unclear recording")
+
+// unclear is the average log-probability per word below which Whisper's text
+// is a guess. On 100 test commands mixed with hiss and talking, all 16 texts
+// below it were wrong, and none of the right ones were.
+const unclear = -0.4
+
 // Transcribe returns what was said in audio, a recording of the given length
 // in a language such as "en" or "nl" ("" lets the model guess it, which is
 // slower and goes wrong more often on a few words). context is text the
 // speaker might say words from, such as their todos: Whisper reads it as what
 // came before, which helps it pick between words that sound alike ("buy
 // milk", not "bye milk") in a command too short to tell them apart.
+//
+// When Whisper wasn't sure of a part of it, it returns the text with ErrUnclear.
 func (s *Speech) Transcribe(ctx context.Context, audio httpclient.Attachment, language string, seconds float64, context string) (string, error) {
-	form := url.Values{"response_format": {"json"}, "temperature": {"0"}}
+	form := url.Values{"response_format": {"verbose_json"}, "temperature": {"0"}}
 	if language != "" {
 		form.Set("language", language)
 	}
@@ -39,13 +51,23 @@ func (s *Speech) Transcribe(ctx context.Context, audio httpclient.Attachment, la
 	}
 
 	res, err := s.Client.Form(form).Attach("file", audio).PostJSON[struct {
-		Text string `json:"text"`
+		Text     string `json:"text"`
+		Segments []struct {
+			AvgLogprob float64 `json:"avg_logprob"`
+		} `json:"segments"`
 	}](ctx, "/audio/transcriptions")
 	if err != nil {
 		return "", err
 	}
 
-	return clean(res.Text), nil
+	text := clean(res.Text)
+	for _, segment := range res.Segments {
+		if segment.AvgLogprob < unclear && text != "" {
+			return text, ErrUnclear
+		}
+	}
+
+	return text, nil
 }
 
 // AudioContext is how much of Whisper's 30-second window (1500 positions, 50

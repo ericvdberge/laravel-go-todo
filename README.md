@@ -40,12 +40,21 @@ call the dentist after all”, “forget about the pottery class”. First the s
   its own; Chromium, Brave and Opera have one that can't reach Google's speech service and fails with a “network”
   error. The first time that happens, the page switches to recording, and remembers it. This takes ~1–2 s longer.
 
+Recording is made for background noise. The page records the microphone's own sound, without the browser's call
+processing (which muffles speech and turns up hiss), and listens for the end of a sentence in the frequencies of
+speech, measured against the noise around it; tap the mic to stop sooner. When Whisper isn't sure of what it heard,
+the page says so and changes nothing, rather than adding a garbled todo. On test recordings, steady hiss and
+voices clearly quieter than yours work; other people talking as loud as you don't.
+
 Then:
 
 1. The todos closest in meaning to what you said are looked up by their embeddings (pgvector).
 2. A small local language model is shown those todos and calls one tool: `add_todo(title)`, `complete_todo(id)`,
    `reopen_todo(id)` or `delete_todo(id)`.
-3. The app runs it, and says what it did (and how long it took) under the form.
+3. The app checks that a todo it would complete, reopen or delete is what you talked about: close in meaning (an
+   embedding similarity of 0.4 or more) or sharing a word. The small model picks one of the todos it is shown even
+   when the one you meant isn't on the list (“forget about the karate lessons” would delete “Renew the gym membership”).
+4. The app runs it, and says what it did (and how long it took) under the form.
 
 No phrases are hardcoded: the model decides what a sentence means, in English, Dutch or any language it speaks.
 

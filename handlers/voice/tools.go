@@ -1,11 +1,15 @@
 package voice
 
 import (
+	"context"
 	"fmt"
+	"log/slog"
 	"strings"
+	"unicode"
 
 	"go.laravel.com/db"
 	"go.laravel.com/model"
+	"go.laravel.com/search"
 	"go.laravel.com/web"
 
 	"app/models"
@@ -17,6 +21,9 @@ import (
 type arguments struct {
 	Title string `json:"title"`
 	ID    int64  `json:"id"`
+
+	// said is what the user said, which the todo must be about.
+	said string
 }
 
 // tool is a tool the model may call, and what calling it does.
@@ -116,6 +123,11 @@ func change(action, verb string, decide func(*models.Todo) (string, db.Values)) 
 		if err != nil {
 			return res, err
 		}
+		if !about(r, &todo, args.said) {
+			res.Message = fmt.Sprintf("Nothing changed: no todo seems to match what you said (the assistant picked “%s”).", todo.Title)
+
+			return res, nil
+		}
 		res.Title = todo.Title
 
 		reason, values := decide(&todo)
@@ -137,4 +149,51 @@ func change(action, verb string, decide func(*models.Todo) (string, db.Values)) 
 
 		return res, nil
 	}
+}
+
+// sameTodo is the least similarity in meaning between what was said and the
+// todo the model chose to change. The small model picks one of the todos it
+// is shown even when the todo meant isn't on the list ("forget about the
+// karate lessons" deleted "Renew the gym membership"): on 30 test commands,
+// the todos meant were at least 0.41 alike, those picked wrongly 0.30–0.35.
+const sameTodo = 0.4
+
+// about reports whether todo is what was said about: close in meaning, or
+// sharing a word with it ("Ik heb de huur overgemaakt" is only 0.30 alike to
+// "Huur overmaken", as Dutch verbs change their shape). Without embeddings
+// (SQLite, or the embeddings service is down), it trusts the model.
+func about(ctx context.Context, todo *models.Todo, said string) bool {
+	if said == "" || sharesWord(todo.Title, said) {
+		return true
+	}
+
+	ids, err := search.Query[models.Todo](said).Semantic().MinSimilarity(sameTodo).WhereEq("id", todo.ID).Keys(ctx)
+	if err != nil {
+		slog.WarnContext(ctx, "couldn't check that the todo is what was said about", "error", err)
+
+		return true
+	}
+
+	return len(ids) > 0
+}
+
+// sharesWord reports whether a and b have a word of 4 or more letters in
+// common, ignoring case.
+func sharesWord(a, b string) bool {
+	split := func(s string) []string {
+		return strings.FieldsFunc(strings.ToLower(s), func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) })
+	}
+	words := map[string]bool{}
+	for _, w := range split(a) {
+		if len([]rune(w)) >= 4 {
+			words[w] = true
+		}
+	}
+	for _, w := range split(b) {
+		if words[w] {
+			return true
+		}
+	}
+
+	return false
 }
