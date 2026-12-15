@@ -25,6 +25,9 @@ const {
     heard,
     heardBy,
     recordingUrl,
+    records,
+    microphones,
+    microphone,
     sending,
     error: voiceError,
     result,
@@ -90,6 +93,16 @@ const empty = computed(() => (props.counts.total ? 'Nothing here.' : 'No todos y
             Tap the mic and say “buy milk”, “complete buy milk” or “I checked my email”.
         </p>
     </div>
+
+    <!-- Recording picks up whatever the system's default microphone hears; on a laptop
+         in a dock that is often not the one in front of you. -->
+    <label v-if="voice && records && microphones.length" class="-mt-4 mb-6 flex items-center gap-2 text-xs text-[#706f6c]">
+        Microphone
+        <select v-model="microphone" class="rounded-md border border-[#e3e3e0] bg-white px-2 py-1 text-xs text-[#1b1b18]">
+            <option value="">System default</option>
+            <option v-for="mic in microphones" :key="mic.id" :value="mic.id">{{ mic.label }}</option>
+        </select>
+    </label>
 
     <section class="rounded-lg border border-[#e3e3e0] bg-white shadow-sm">
         <TodoFooter

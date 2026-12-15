@@ -1,6 +1,6 @@
-import { onBeforeUnmount, ref } from 'vue';
+import { onBeforeUnmount, ref, watch } from 'vue';
 
-import { record, type Recording } from '@/composables/useRecorder';
+import { microphones as listMicrophones, record, type Microphone, type Recording } from '@/composables/useRecorder';
 
 // The Web Speech API's recognizer. TypeScript's DOM types describe its results
 // but not the recognizer itself, which Chrome and Safari still prefix.
@@ -38,6 +38,7 @@ const errors: Record<string, string> = {
 // to Google's, and a firewall can block it for Chrome too.
 const unavailable = ['network', 'service-not-allowed', 'language-not-supported'];
 const RECORD = 'speech.record';
+const MICROPHONE = 'speech.microphone';
 
 /**
  * useSpeech turns one spoken sentence into text. It uses the browser's own
@@ -64,6 +65,21 @@ export function useSpeech(onResult: (text: string, endedAt?: number) => void, on
     // the server's speech model, from the recording at recordingUrl.
     const heardBy = ref<'browser' | 'server'>(recordInstead ? 'server' : 'browser');
     const recordingUrl = ref('');
+    // records is true where sentences are recorded rather than recognized
+    // by the browser: only then can the visitor choose the microphone.
+    const records = ref(recordInstead);
+    const microphones = ref<Microphone[]>([]);
+    const microphone = ref((canRecord && localStorage.getItem(MICROPHONE)) || '');
+    watch(microphone, (id) => (id ? localStorage.setItem(MICROPHONE, id) : localStorage.removeItem(MICROPHONE)));
+
+    async function findMicrophones() {
+        microphones.value = await listMicrophones().catch(() => []);
+    }
+    if (canRecord) {
+        void findMicrophones();
+        navigator.mediaDevices.addEventListener('devicechange', findMicrophones);
+        onBeforeUnmount(() => navigator.mediaDevices.removeEventListener('devicechange', findMicrophones));
+    }
     const heard = ref('');
     const error = ref('');
 
@@ -137,7 +153,7 @@ export function useSpeech(onResult: (text: string, endedAt?: number) => void, on
     // recordFromNowOn records instead of using the browser's recognition, now
     // and on later visits.
     function recordFromNowOn() {
-        recordInstead = true;
+        recordInstead = records.value = true;
         localStorage.setItem(RECORD, '1');
         void startRecording();
     }
@@ -145,24 +161,28 @@ export function useSpeech(onResult: (text: string, endedAt?: number) => void, on
     async function startRecording() {
         starting.value = true;
         try {
-            recording = await record({
-                onEnd: (audio) => {
-                    listening.value = false;
-                    transcribing.value = true;
-                    if (recordingUrl.value) URL.revokeObjectURL(recordingUrl.value);
-                    recordingUrl.value = URL.createObjectURL(audio);
+            recording = await record(
+                {
+                    onEnd: (audio) => {
+                        listening.value = false;
+                        transcribing.value = true;
+                        if (recordingUrl.value) URL.revokeObjectURL(recordingUrl.value);
+                        recordingUrl.value = URL.createObjectURL(audio);
+                    },
+                    onText: (text, endedAt) => {
+                        transcribing.value = false;
+                        heard.value = text;
+                        heardBy.value = 'server';
+                        onResult(text, endedAt);
+                    },
+                    onError: (code, message) => {
+                        transcribing.value = false;
+                        error.value = message ?? errors[code] ?? `Speech recognition failed (${code}).`;
+                    },
                 },
-                onText: (text, endedAt) => {
-                    transcribing.value = false;
-                    heard.value = text;
-                    heardBy.value = 'server';
-                    onResult(text, endedAt);
-                },
-                onError: (code, message) => {
-                    transcribing.value = false;
-                    error.value = message ?? errors[code] ?? `Speech recognition failed (${code}).`;
-                },
-            });
+                microphone.value,
+            );
+            void findMicrophones(); // their names are known now
             listening.value = true;
         } catch (e) {
             const denied = e instanceof DOMException && (e.name === 'NotAllowedError' || e.name === 'SecurityError');
@@ -188,5 +208,20 @@ export function useSpeech(onResult: (text: string, endedAt?: number) => void, on
         if (recordingUrl.value) URL.revokeObjectURL(recordingUrl.value);
     });
 
-    return { supported, listening, starting, transcribing, heard, heardBy, recordingUrl, error, start, stop, toggle };
+    return {
+        supported,
+        listening,
+        starting,
+        transcribing,
+        heard,
+        heardBy,
+        recordingUrl,
+        records,
+        microphones,
+        microphone,
+        error,
+        start,
+        stop,
+        toggle,
+    };
 }

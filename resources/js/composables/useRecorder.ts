@@ -28,10 +28,8 @@ export interface RecordingEvents {
  * todo pages use it where the browser's own speech recognition is missing
  * (Firefox) or can't reach its online service (Chromium, Brave).
  */
-export async function record(events: RecordingEvents): Promise<Recording> {
-    const stream = await navigator.mediaDevices.getUserMedia({
-        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
-    });
+export async function record(events: RecordingEvents, microphone = ''): Promise<Recording> {
+    const stream = await open(microphone);
     const mimeType = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg;codecs=opus'].find((type) =>
         MediaRecorder.isTypeSupported(type),
     );
@@ -126,4 +124,39 @@ export async function record(events: RecordingEvents): Promise<Recording> {
             end(performance.now());
         },
     };
+}
+
+/**
+ * open opens the microphone with this device id, or the system's default one.
+ * Noise suppression and automatic gain stay on, so a quiet microphone is still
+ * heard, but echo cancellation is off: it is for calls, and nothing plays here
+ * to echo, while it can make speech sound worse.
+ */
+async function open(microphone: string): Promise<MediaStream> {
+    const audio: MediaTrackConstraints = { channelCount: 1, echoCancellation: false, noiseSuppression: true, autoGainControl: true };
+    if (!microphone) return navigator.mediaDevices.getUserMedia({ audio });
+    try {
+        return await navigator.mediaDevices.getUserMedia({ audio: { ...audio, deviceId: { exact: microphone } } });
+    } catch (e) {
+        // The chosen microphone is gone, e.g. a headset that was unplugged.
+        if (e instanceof DOMException && (e.name === 'OverconstrainedError' || e.name === 'NotFoundError')) {
+            return navigator.mediaDevices.getUserMedia({ audio });
+        }
+        throw e;
+    }
+}
+
+export interface Microphone {
+    id: string;
+    label: string;
+}
+
+// microphones lists the microphones the browser can record from. Their names
+// are only known once the visitor has allowed the microphone.
+export async function microphones(): Promise<Microphone[]> {
+    const devices = await navigator.mediaDevices.enumerateDevices();
+
+    return devices
+        .filter((d) => d.kind === 'audioinput' && d.deviceId && d.deviceId !== 'default' && d.deviceId !== 'communications')
+        .map((d, i) => ({ id: d.deviceId, label: d.label || `Microphone ${i + 1}` }));
 }
