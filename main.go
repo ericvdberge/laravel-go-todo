@@ -20,6 +20,7 @@ func main() {
 			fail(err)
 		}
 		embedInBackground()
+		warmAssistantInBackground()
 	}
 
 	laravel.Run(bootstrap.Options())
