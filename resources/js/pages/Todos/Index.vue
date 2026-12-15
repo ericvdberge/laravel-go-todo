@@ -64,6 +64,7 @@ const empty = computed(() => (props.counts.total ? 'Nothing here.' : 'No todos y
         <p v-else-if="listening" class="text-[#1b1b18]">
             <span class="font-medium text-[#F53003]">Listening…</span>
             <span v-if="heard" class="italic"> “{{ heard }}”</span>
+            <span v-else-if="records" class="text-xs text-[#706f6c]"> tap the mic when you're done</span>
         </p>
         <p v-else-if="transcribing || sending" class="text-[#706f6c]">
             Working on {{ heard ? `“${heard}”` : 'it' }}…

@@ -1,11 +1,12 @@
 import { cookie } from '@/lib/cookie';
+import { SpeechDetector } from '@/lib/vad';
 import { toWav } from '@/lib/wav';
 
-// Recording ends after this much quiet once someone has started talking.
-const QUIET_MS = 800;
-// Or when nobody says anything for this long, or after this long in all.
+// Recording ends when the speaker stops talking (see lib/vad.ts), when nobody
+// says anything for this long, or after this long in all: with people
+// talking close by, it may not hear the speaker stop (tapping the mic does).
 const WAIT_MS = 8000;
-const MAX_MS = 20000;
+const MAX_MS = 12000;
 
 export interface Recording {
     // stop ends the recording now and transcribes it.
@@ -69,12 +70,7 @@ export async function record(events: RecordingEvents, microphone = ''): Promise<
     await audio.resume();
 
     const chunks: Float32Array[] = [];
-    let recorded = 0; // ms
-    // floor is the room's own noise: the quietest it has been. (Not an
-    // average of the first moments: someone may be talking already.)
-    let floor = Infinity;
-    let spoke = 0; // how long someone has talked, in ms
-    let lastVoice = 0;
+    const speech = new SpeechDetector(audio.sampleRate);
     let endedAt = 0; // when the talking stopped
     let done = false;
     let transcribe = true;
@@ -93,22 +89,11 @@ export async function record(events: RecordingEvents, microphone = ''): Promise<
             resolve();
             if (done) return;
             chunks.push(data);
-            recorded += (data.length / audio.sampleRate) * 1000;
-
-            let sum = 0;
-            for (const s of data) sum += s * s;
-            const level = Math.sqrt(sum / data.length);
+            speech.push(data);
             const now = performance.now();
-            if (level > 1e-4) floor = Math.min(floor, level); // a microphone's first samples can be all zeros
-            if (recorded < 150) return;
-            if (level > Math.max(floor === Infinity ? 0 : floor * 3, 0.01)) {
-                spoke += (data.length / audio.sampleRate) * 1000;
-                lastVoice = now;
-            }
-            const talked = spoke >= 150;
-            if ((talked && now - lastVoice > QUIET_MS) || (!talked && recorded > WAIT_MS) || recorded > MAX_MS) {
-                end(talked ? lastVoice : now);
-            }
+            const ms = speech.recorded * 1000;
+            if (speech.done) end(now - (speech.recorded - speech.lastVoice) * 1000);
+            else if ((!speech.talked && ms > WAIT_MS) || ms > MAX_MS) end(now);
         };
     });
 
@@ -125,13 +110,13 @@ export async function record(events: RecordingEvents, microphone = ''): Promise<
     async function send() {
         const wav = toWav(chunks, audio.sampleRate);
         events.onEnd(wav);
-        if (spoke < 150) return events.onError('no-speech');
+        if (!speech.talked) return events.onError('no-speech');
 
         const body = new FormData();
         body.append('audio', wav, 'command.wav');
         body.append('language', navigator.language || '');
         // The whole recording's length: the speech model reads only that much.
-        body.append('seconds', (recorded / 1000 + 0.2).toFixed(1));
+        body.append('seconds', (speech.recorded + 0.2).toFixed(1));
         try {
             const res = await fetch('/voice/transcriptions', {
                 method: 'POST',
