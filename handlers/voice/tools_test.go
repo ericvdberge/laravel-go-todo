@@ -17,3 +17,16 @@ func TestSharesWord(t *testing.T) {
 		}
 	}
 }
+
+func TestCleanTitle(t *testing.T) {
+	for in, want := range map[string]string{
+		"Brood kopen [open]": "Brood kopen",
+		" Buy milk [done] ":  "Buy milk",
+		"Buy milk":           "Buy milk",
+		"Read [open] source": "Read [open] source",
+	} {
+		if got := cleanTitle(in); got != want {
+			t.Errorf("cleanTitle(%q) = %q, want %q", in, got, want)
+		}
+	}
+}

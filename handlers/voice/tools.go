@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"regexp"
 	"strings"
 	"unicode"
 
@@ -95,12 +96,24 @@ func parameter(name, typ, description string) map[string]any {
 }
 
 func add(r *web.Request, args arguments) (result, error) {
-	title := strings.TrimSpace(args.Title)
+	title := cleanTitle(args.Title)
 	if title == "" {
 		return result{Action: "add", Message: "The assistant didn't say what to add."}, nil
 	}
 	if runes := []rune(title); len(runes) > 255 {
 		title = string(runes[:255])
+	}
+
+	// "I paid the bill", misheard as "I pay the bill", would add the bill
+	// again: an open todo with the same title is reported instead.
+	same, err := model.Query[models.Todo]().WhereEq("completed", false).WhereLike("title", title, false).Pluck[string](r, "title")
+	if err != nil {
+		return result{}, err
+	}
+	for _, t := range same {
+		if strings.EqualFold(t, title) { // like also matches what % and _ in the title stand for
+			return result{Action: "add", Title: t, Message: fmt.Sprintf("“%s” is already on your list", t)}, nil
+		}
 	}
 
 	todo := models.Todo{Title: title}
@@ -127,7 +140,7 @@ func change(action, verb string, decide func(*models.Todo) (string, db.Values)) 
 		if err != nil {
 			return res, err
 		}
-		if !about(r, &todo, args.said) {
+		if !about(r, &todo, args.said, action != "delete") {
 			res.Message = fmt.Sprintf("Nothing changed: no todo seems to match what you said (the assistant picked “%s”).", todo.Title)
 
 			return res, nil
@@ -162,12 +175,14 @@ func change(action, verb string, decide func(*models.Todo) (string, db.Values)) 
 // the todos meant were at least 0.41 alike, those picked wrongly 0.30–0.35.
 const sameTodo = 0.4
 
-// about reports whether todo is what was said about: close in meaning, or
-// sharing a word with it ("Ik heb de huur overgemaakt" is only 0.30 alike to
-// "Huur overmaken", as Dutch verbs change their shape). Without embeddings
-// (SQLite, or the embeddings service is down), it trusts the model.
-func about(ctx context.Context, todo *models.Todo, said string) bool {
-	if said == "" || sharesWord(todo.Title, said) {
+// about reports whether todo is what was said about: close in meaning, or,
+// if a shared word will do, sharing a word with it ("Ik heb de huur
+// overgemaakt" is only 0.30 alike to "Huur overmaken", as Dutch verbs change
+// their shape). A deletion can't be undone, so it needs the meaning: a word
+// alone let "Demind the call plan", misheard, delete "Call grandma". Without
+// embeddings (SQLite, or the embeddings service is down), it trusts the model.
+func about(ctx context.Context, todo *models.Todo, said string, word bool) bool {
+	if said == "" || word && sharesWord(todo.Title, said) {
 		return true
 	}
 
@@ -200,4 +215,13 @@ func sharesWord(a, b string) bool {
 	}
 
 	return false
+}
+
+// state is how the model is shown whether a todo is done, which it sometimes
+// copies into a new todo's title ("Brood kopen [open]").
+var state = regexp.MustCompile(`\s*\[(open|done)\]\s*$`)
+
+// cleanTitle is the title the model wrote, without what it copied from the list.
+func cleanTitle(title string) string {
+	return strings.TrimSpace(state.ReplaceAllString(strings.TrimSpace(title), ""))
 }

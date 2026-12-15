@@ -47,6 +47,32 @@ func TestAddTodoAddsIt(t *testing.T) {
 	client.AssertDatabaseHas("todos", map[string]any{"title": "Call mom", "completed": false})
 }
 
+func TestAddTodoLeavesOutTheStateTheModelCopied(t *testing.T) {
+	client := tests.New(t)
+
+	say(client, tests.Calls("add_todo", map[string]any{"title": "Brood kopen [open]"}), "herinner me eraan om brood te kopen").
+		AssertFlash("voice.message", "Added “Brood kopen”")
+}
+
+func TestAddTodoDoesNotAddAnOpenTodoAgain(t *testing.T) {
+	client := tests.New(t)
+	create(t, client, &models.Todo{Title: "Pay the electricity bill"})
+
+	say(client, tests.Calls("add_todo", map[string]any{"title": "pay the electricity bill"}), "I pay the electricity bill").
+		AssertFlash("voice.ok", false).
+		AssertFlash("voice.message", "“Pay the electricity bill” is already on your list")
+	client.AssertDatabaseCount("todos", 1)
+}
+
+func TestAddTodoAddsADoneTodoAgain(t *testing.T) {
+	client := tests.New(t)
+	create(t, client, &models.Todo{Title: "Pay the electricity bill", Completed: true}) // a bill comes back every month
+
+	say(client, tests.Calls("add_todo", map[string]any{"title": "Pay the electricity bill"}), "remind me to pay the electricity bill").
+		AssertFlash("voice.message", "Added “Pay the electricity bill”")
+	client.AssertDatabaseCount("todos", 2)
+}
+
 func TestCompleteTodoCompletesTheChosenTodo(t *testing.T) {
 	client := tests.New(t)
 	email := &models.Todo{Title: "Check my email"}

@@ -36,6 +36,10 @@ type Assistant struct {
 	Model  string
 }
 
+// maxTokens is the most the model may write: a tool call with a 255-character
+// title, the longest a todo can be, with room to spare.
+const maxTokens = 150
+
 func (a *Assistant) CallTool(ctx context.Context, instructions, input string, tools []Tool) (ToolCall, error) {
 	params := openai.ChatCompletionNewParams{
 		Model: a.Model,
@@ -47,6 +51,9 @@ func (a *Assistant) CallTool(ctx context.Context, instructions, input string, to
 		ToolChoice:        openai.ChatCompletionToolChoiceOptionUnionParam{OfAuto: openai.String("required")},
 		ParallelToolCalls: openai.Bool(false),
 		Temperature:       openai.Float(0),
+		// A tool call takes ~20 tokens. On a garbled transcript the model can
+		// go on writing a title until the request times out (30 s).
+		MaxTokens: openai.Int(maxTokens),
 	}
 	for _, t := range tools {
 		params.Tools = append(params.Tools, openai.ChatCompletionFunctionTool(shared.FunctionDefinitionParam{

@@ -89,11 +89,25 @@ func TestAnUnclearRecordingIsNotUsed(t *testing.T) {
 		AssertJSONPath("error", "Couldn't hear that clearly, it sounded like “Print the dommer's app.”. Is there a lot of noise or talking? Try again closer to the microphone.")
 }
 
+func TestARecordingWithAWordWhisperGuessedIsNotUsed(t *testing.T) {
+	client := tests.New(t)
+	httpclienttest.New(client).Respond("*", httpclienttest.JSON(map[string]any{
+		"text": "Forget about the carotid lessons.",
+		"segments": []map[string]any{{"avg_logprob": -0.21, "words": []map[string]any{
+			{"word": " Forget", "probability": 0.93}, {"word": " carotid", "probability": 0.11}, {"word": ".", "probability": 0.02},
+		}}},
+	}))
+
+	record(t, client, nil).AssertStatus(422).AssertJSONPath("text", "Forget about the carotid lessons.")
+}
+
 func TestAClearRecordingIsUsed(t *testing.T) {
 	client := tests.New(t)
 	httpclienttest.New(client).Respond("*", httpclienttest.JSON(map[string]any{
-		"text":     "Printer inkt bestellen.",
-		"segments": []map[string]any{{"avg_logprob": -0.14}},
+		"text": "Printer inkt bestellen.",
+		"segments": []map[string]any{{"avg_logprob": -0.14, "words": []map[string]any{
+			{"word": " Printer", "probability": 0.82}, {"word": " inkt", "probability": 0.64}, {"word": ".", "probability": 0.05},
+		}}},
 	}))
 
 	record(t, client, nil).

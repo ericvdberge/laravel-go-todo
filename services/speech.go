@@ -25,10 +25,15 @@ type Speech struct {
 // heard: mostly when background noise or other voices drowned out the speaker.
 var ErrUnclear = errors.New("speech: unclear recording")
 
-// unclear is the average log-probability per word below which Whisper's text
-// is a guess. On 100 test commands mixed with hiss and talking, all 16 texts
-// below it were wrong, and none of the right ones were.
-const unclear = -0.4
+// Whisper's text is a guess when a part of it has an average log-probability
+// per token below unclear, or a word a probability below unclearWord. On 170
+// test commands (noisy rooms; voices far away, mumbled, quiet or over a
+// phone), that caught 35 of the 72 heard wrong, and 2 of the 85 heard right.
+// The rest of the wrong ones Whisper was sure of.
+const (
+	unclear     = -0.4
+	unclearWord = 0.15
+)
 
 // Transcribe returns what was said in audio, a recording of the given length
 // in a language such as "en" or "nl" ("" lets the model guess it, which is
@@ -54,6 +59,10 @@ func (s *Speech) Transcribe(ctx context.Context, audio httpclient.Attachment, la
 		Text     string `json:"text"`
 		Segments []struct {
 			AvgLogprob float64 `json:"avg_logprob"`
+			Words      []struct {
+				Word        string  `json:"word"`
+				Probability float64 `json:"probability"`
+			} `json:"words"`
 		} `json:"segments"`
 	}](ctx, "/audio/transcriptions")
 	if err != nil {
@@ -61,9 +70,17 @@ func (s *Speech) Transcribe(ctx context.Context, audio httpclient.Attachment, la
 	}
 
 	text := clean(res.Text)
+	if text == "" {
+		return text, nil
+	}
 	for _, segment := range res.Segments {
-		if segment.AvgLogprob < unclear && text != "" {
+		if segment.AvgLogprob < unclear {
 			return text, ErrUnclear
+		}
+		for _, w := range segment.Words {
+			if w.Probability < unclearWord && strings.IndexFunc(w.Word, func(r rune) bool { return unicode.IsLetter(r) || unicode.IsDigit(r) }) >= 0 {
+				return text, ErrUnclear
+			}
 		}
 	}
 

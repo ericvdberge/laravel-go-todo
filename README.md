@@ -45,9 +45,12 @@ call the dentist after all”, “forget about the pottery class”. First the s
 
 Recording is made for background noise. The page records the microphone's own sound, without the browser's call
 processing (which muffles speech and turns up hiss), and listens for the end of a sentence in the frequencies of
-speech, measured against the noise around it; tap the mic to stop sooner. When Whisper isn't sure of what it heard,
-the page says so and changes nothing, rather than adding a garbled todo. On test recordings, steady hiss and
-voices clearly quieter than yours work; other people talking as loud as you don't.
+speech, measured against the noise around it; tap the mic to stop sooner. When Whisper isn't sure of what it heard
+(a low average log-probability, or one word it guessed), the page says so and changes nothing. On test recordings,
+steady hiss, voices clearly quieter than yours, a phone-quality microphone and fast speech work; a voice far from the
+microphone, or people talking as loud as you, often doesn't. Whisper is sometimes sure of what it misheard: then the
+worst that happened in the tests was a garbled new todo, as deletions need a todo close in meaning to what was said,
+and an open todo isn't added twice.
 
 Then:
 

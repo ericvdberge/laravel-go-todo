@@ -47,6 +47,9 @@ func TestTheAssistantAsksForOneToolCallAndReturnsIt(t *testing.T) {
 	if sent["tool_choice"] != "required" {
 		t.Errorf("tool_choice = %v, want required", sent["tool_choice"])
 	}
+	if sent["max_tokens"] != float64(150) {
+		t.Errorf("max_tokens = %v, want 150", sent["max_tokens"])
+	}
 	tools, _ := sent["tools"].([]any)
 	if len(tools) != 1 {
 		t.Fatalf("sent tools %v", sent["tools"])
