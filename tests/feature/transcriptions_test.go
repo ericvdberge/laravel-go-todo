@@ -13,8 +13,8 @@ import (
 	"app/tests"
 )
 
-// record uploads testdata/command.webm (“Remind me to check my email.”, as a
-// browser records it) for transcription.
+// record uploads testdata/command.webm (“Remind me to check my email.”, as
+// MediaRecorder records it) for transcription.
 func record(t *testing.T, client *laraveltest.Client, fields url.Values) *webtest.Response {
 	t.Helper()
 	audio, err := os.ReadFile("testdata/command.webm")
@@ -46,6 +46,21 @@ func TestARecordingIsTranscribedByTheSpeechService(t *testing.T) {
 			// The open todos, newest first, help it hear the words in them.
 			form["prompt"] == "Call the dentist. Buy milk."
 	})
+}
+
+func TestTheBrowsersWavRecordingIsAccepted(t *testing.T) {
+	client := tests.New(t)
+	speech := httpclienttest.New(client).Respond("*", httpclienttest.JSON(map[string]string{"text": "Remind me to check my email."}))
+	audio, err := os.ReadFile("testdata/command.wav") // 16 kHz mono, as the todo page records it
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	client.WithHeader("Accept", "application/json").
+		Upload("/voice/transcriptions", url.Values{"language": {"en-US"}, "seconds": {"3.2"}}, webtest.File{Field: "audio", Name: "command.wav", Content: audio}).
+		AssertOK()
+
+	speech.AssertSent(func(req *httpclienttest.Request) bool { return req.HasFile("file", "command.wav") })
 }
 
 func TestWhisperGuessesTheLanguageWhenTheBrowserGivesNone(t *testing.T) {
